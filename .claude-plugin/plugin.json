@@ -1,0 +1,10 @@
+{
+  "name": "hansam",
+  "description": "Hansam Skills (.agents/skills) shared with Codex. Instructions come from AGENTS.md.",
+  "skills": [
+    "./.agents/skills",
+    "./.agents/skills/engineering",
+    "./.agents/skills/technical",
+    "./.agents/skills/lifecycle"
+  ]
+}
