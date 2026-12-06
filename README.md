@@ -13,9 +13,23 @@ Hansam은 Codex에서 요구사항 분석, 설계, 구현, 디버깅, 검증을 
 | --- | --- |
 | `.agents/skills/` | Codex가 검색하는 저장소 Skill |
 | `.codex/agents/` | Codex 프로젝트 에이전트 정의 |
+| `.claude-plugin/` | Claude Code가 `.agents/skills/`를 `hansam:*` Skill로 읽는 매니페스트 |
 | `config/` | 로컬 프로젝트 등록 예시 |
 | `docs/` | 프로젝트 연결과 운영 절차 |
 | `templates/` | 프로젝트 설정과 작업·명세 양식 |
 | `tools/verification/` | [공통 검증 CLI](docs/verification-tools.md)의 저장소 전용 의존성 |
+
+## Claude Code에서 사용
+
+지침은 `AGENTS.md`를 자동으로 읽으므로 `CLAUDE.md`를 만들지 않습니다. Skill은 `.agents/skills/` 원본을 그대로 읽어 `hansam:<skill>` 이름으로 등록되며, 에이전트(`.codex/agents/`)는 아직 연결하지 않았습니다.
+
+Desktop과 CLI는 Hansam 루트에서 한 번만 등록합니다. 이 범위(`local`)에서는 Hansam 폴더의 세션에만 적용되고 Skill 수정은 새 세션부터 바로 반영됩니다.
+
+```powershell
+claude plugin marketplace add ./ --scope local
+claude plugin install hansam@hansam-local --scope local
+```
+
+설치 시 `~/.claude/plugins/cache`에 작업 트리 사본이 만들어지지만 로딩에는 쓰이지 않습니다. 설치 없이 CLI나 자동화에서 쓸 때는 `claude -p --plugin-dir <Hansam 루트>`를 사용합니다.
 
 기존 AI-DLC 안정 버전은 [`v1.0.0`](https://github.com/marcel615/hansam/tree/v1.0.0)에서 확인할 수 있습니다.
