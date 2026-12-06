@@ -13,7 +13,7 @@ Hansam은 Codex에서 요구사항 분석, 설계, 구현, 디버깅, 검증을 
 | --- | --- |
 | `.agents/skills/` | Codex가 검색하는 저장소 Skill |
 | `.codex/agents/` | Codex 프로젝트 에이전트 정의 |
-| `.claude-plugin/` | Claude Code가 `.agents/skills/`를 `hansam:*` Skill로 읽는 매니페스트 |
+| `.claude-plugin/` | Claude Code가 `.agents/skills/`를 `hansam:*` Skill로 읽는 매니페스트와 서브 에이전트 정의 |
 | `config/` | 로컬 프로젝트 등록 예시 |
 | `docs/` | 프로젝트 연결과 운영 절차 |
 | `templates/` | 프로젝트 설정과 작업·명세 양식 |
@@ -21,7 +21,7 @@ Hansam은 Codex에서 요구사항 분석, 설계, 구현, 디버깅, 검증을 
 
 ## Claude Code에서 사용
 
-지침은 `AGENTS.md`를 자동으로 읽으므로 `CLAUDE.md`를 만들지 않습니다. Skill은 `.agents/skills/` 원본을 그대로 읽어 `hansam:<skill>` 이름으로 등록되며, 에이전트(`.codex/agents/`)는 아직 연결하지 않았습니다.
+지침은 `AGENTS.md`를 자동으로 읽으므로 `CLAUDE.md`를 만들지 않습니다. Skill은 `.agents/skills/` 원본을 그대로 읽어 `hansam:<skill>` 이름으로 등록되며, `investigator`와 `reviewer`는 `hansam:investigator`·`hansam:reviewer` 서브 에이전트로 등록되며 역할 지침은 [공통 문서](docs/agent-roles/investigator.md)를 Codex와 함께 씁니다.
 
 Desktop과 CLI는 Hansam 루트에서 한 번만 등록합니다. 이 범위(`local`)에서는 Hansam 폴더의 세션에만 적용되고 Skill 수정은 새 세션부터 바로 반영됩니다.
 
