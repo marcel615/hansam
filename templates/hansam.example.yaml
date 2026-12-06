@@ -1,7 +1,7 @@
 # 프로젝트 루트의 hansam.yaml에 필요한 항목만 둔다.
 development:
   base_branch: develop
-  branch_prefix: 'codex/'
+  branch_prefix: 'hansam/'
   protected_branches: [main, develop]
 
 specs:
