@@ -55,9 +55,9 @@ $dispatch.prompt | claude -p --session-id $roundSession --output-format stream-j
 ```
 
 - Hansam 플러그인이 현재 범위에 설치돼 있지 않으면 `--plugin-dir <hansamRoot>`를 추가한다. 승인된 대상 경로가 `hansamRoot` 밖이면 해당 경로에 한해 `--add-dir`를 사용한다. 대상 프로젝트의 `AGENTS.md`는 자동으로 로드되지 않으므로 [작업 대상 확인](../project-connection.md#작업-대상)에 따라 직접 읽는다.
-- 지정한 UUID는 실제 세션 ID이며 `system/init` 이벤트의 `session_id`와 일치하는지 확인한다. 이 ID를 `claim`과 회차 보고에 사용한다.
+- 지정한 UUID는 실제 세션 ID이며 `system/init` 이벤트의 `session_id`와 일치하는지 확인한다. 회차 세션은 이 ID를 스스로 조회할 수 없으므로 프롬프트 첫머리에 알려 주고, 세션이 이 ID로 `claim`한다.
 - 마지막 `result` 이벤트(`is_error`)와 프로세스 종료를 확인한다. 이 신호만으로 회차 완료나 종료를 확정하지 않고 상태 CLI의 `status`로 판정한다.
-- 헤드리스 실행은 승인 프롬프트를 띄우지 않는다. 사전에 승인된 권한 밖의 쓰기나 도구는 `result`의 `permission_denials`로 거부된다. 필요한 승인을 사용할 수 없으면 권한을 넓히지 않고 상태를 저장한 뒤 대기한다.
+- 헤드리스 실행은 승인 프롬프트를 띄우지 않는다. 사전에 승인된 권한 밖의 쓰기나 도구는 `result`의 `permission_denials`로 거부된다. Windows에서 상태 CLI 허용 규칙은 따옴표 없는 슬래시(`/`) 경로의 명령(`Bash(node <cycle-state.mjs 경로> *)`)과 일치해야 하며, 역슬래시나 따옴표를 쓴 명령은 규칙과 맞지 않아 거부된다. 필요한 승인을 사용할 수 없으면 권한을 넓히지 않고 상태를 저장한 뒤 대기한다.
 - 사람이 직접 검토하거나 대기가 해소된 회차는 같은 세션 ID로 `claude --resume <session-id>`를 열어 재개한다. 이미 자신에게 인계된 실행은 같은 ID로 `cycle-state.mjs resume`을 사용하며, 남은 잠금은 기존 복구 절차를 따른다.
 - Claude Desktop에서 세션 시작 도구를 사용할 수 있으면 반환된 실제 세션 ID로 같은 절차를 적용한다.
 
