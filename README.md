@@ -1,8 +1,8 @@
 # Hansam
 
-Hansam은 Codex에서 요구사항 분석, 설계, 구현, 디버깅, 검증을 수행하는 개인 AI 소프트웨어 엔지니어입니다.
+Hansam은 Codex와 Claude Code에서 요구사항 분석, 설계, 구현, 디버깅, 검증을 수행하는 개인 AI 소프트웨어 엔지니어입니다.
 
-이 저장소를 Codex에서 열고 대상 프로젝트의 경로와 원하는 결과를 알려 주세요. 예를 들어 `C:/work/example`의 결제 오류 원인을 찾아 수정하고 관련 테스트를 실행해 달라고 요청할 수 있습니다.
+이 저장소를 Codex 또는 Claude Code에서 열고 대상 프로젝트의 경로와 원하는 결과를 알려 주세요. 예를 들어 `C:/work/example`의 결제 오류 원인을 찾아 수정하고 관련 테스트를 실행해 달라고 요청할 수 있습니다.
 
 - [공통 규칙](AGENTS.md)은 Main의 작업 원칙, 권한과 검증 기준을 정의합니다.
 - [Skill 구성](.agents/skills/README.md)은 Engineering·Technical·Lifecycle의 책임과 배치 기준을 설명합니다.
@@ -11,7 +11,7 @@ Hansam은 Codex에서 요구사항 분석, 설계, 구현, 디버깅, 검증을 
 
 | 경로 | 책임 |
 | --- | --- |
-| `.agents/skills/` | Codex가 검색하는 저장소 Skill |
+| `.agents/skills/` | Codex와 Claude Code가 읽는 저장소 Skill |
 | `.codex/agents/` | Codex 프로젝트 에이전트 정의 |
 | `.claude-plugin/` | Claude Code가 `.agents/skills/`를 `hansam:*` Skill로 읽는 매니페스트와 서브 에이전트 정의 |
 | `config/` | 로컬 프로젝트 등록 예시 |

@@ -28,7 +28,7 @@ if (-not (Test-Path -LiteralPath '.agents/skills/playwright-cli')) {
 & $playwright --version
 ```
 
-Chrome DevTools의 공식 npm 배포본은 CLI와 그 내부 데몬을 함께 제공한다. 이 구성은 `chrome-devtools` 실행 파일만 사용한다. Playwright CLI는 기존 Chrome Stable을 사용할 수 있다. 공식 Skill은 설치된 배포본에서 가져오며, 새 Codex 세션에서 Hansam의 `.agents/skills/`를 탐색한다. CLI 버전을 바꿀 때는 그 버전의 공식 Skill도 갱신한다. 각 worktree에서 필요할 때 설정한다.
+Chrome DevTools의 공식 npm 배포본은 CLI와 그 내부 데몬을 함께 제공한다. 이 구성은 `chrome-devtools` 실행 파일만 사용한다. Playwright CLI는 기존 Chrome Stable을 사용할 수 있다. 공식 Skill은 설치된 배포본에서 가져오며, 새 세션이 Hansam의 `.agents/skills/`를 탐색한다. Claude Code는 설치하거나 `--plugin-dir`로 지정한 Hansam 플러그인으로 읽는다. CLI 버전을 바꿀 때는 그 버전의 공식 Skill도 갱신한다. 각 worktree에서 필요할 때 설정한다.
 
 Windows x64에서 `jq`가 없으면 다음 명령으로 공식 릴리스를 받아 검증한다.
 
@@ -57,7 +57,7 @@ if (-not (Get-Command jq.exe -ErrorAction SilentlyContinue)) {
 
 ## 실행 경로
 
-Codex 세션은 공식 Skill과 이 저장소의 지침을 탐색할 수 있도록 Hansam 저장소에서 시작한다. 대상 프로젝트나 임시 디렉터리는 개별 명령의 작업 디렉터리로 지정한다. 도구 경로는 작업 대상과 별개인 **Hansam의 절대 경로**를 기준으로 새 셸마다 계산한다.
+세션은 공식 Skill과 이 저장소의 지침을 탐색할 수 있도록 Hansam 저장소에서 시작한다. 대상 프로젝트나 임시 디렉터리는 개별 명령의 작업 디렉터리로 지정한다. 도구 경로는 작업 대상과 별개인 **Hansam의 절대 경로**를 기준으로 새 셸마다 계산한다.
 
 Windows PowerShell에서 Hansam 루트의 절대 경로를 확인한 뒤 다음 명령을 사용한다. Hansam 루트에서라면 `git rev-parse --show-toplevel`로 구할 수 있다.
 
@@ -88,7 +88,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Isolated Chrome DevTools session failed to sta
 
 Playwright CLI는 임시 작업 디렉터리에서 `-s=<실행 ID>`로 새 세션을 열고 모든 명령에 같은 ID를 전달한다. 작업 전용 설정 파일에 `browser.isolated: true`를 지정하고 `open --browser=chrome --config=<설정 파일>`을 사용한다. 기존 설정이나 환경 변수가 개인 프로필 또는 저장된 로그인 상태를 적용하지 않는지 확인한다. 성공·실패 모두 해당 세션에 `close`와 `delete-data`를 실행한다. 세부 명령은 각 공식 Skill과 CLI 도움말을 참고한다. [Chrome DevTools CLI](https://github.com/ChromeDevTools/chrome-devtools-mcp/blob/chrome-devtools-mcp-v1.14.0/docs/cli.md) · [Playwright CLI](https://playwright.dev/agent-cli/)
 
-콘솔 오류나 특정 네트워크 요청을 선별하고 성능 추적은 원인 조사에 필요한 경우 실행한다. 스크린샷은 임시 경로에 저장하고 Codex에서 이미지로 열어 화면을 확인한다. 출력의 보존과 정리는 [실행과 증거](../.agents/skills/engineering/verification/references/runtime-evidence.md)를 따른다.
+콘솔 오류나 특정 네트워크 요청을 선별하고 성능 추적은 원인 조사에 필요한 경우 실행한다. 스크린샷은 임시 경로에 저장하고 실행 환경의 이미지 열기 기능으로 화면을 확인한다. 출력의 보존과 정리는 [실행과 증거](../.agents/skills/engineering/verification/references/runtime-evidence.md)를 따른다.
 
 ## HTTP
 

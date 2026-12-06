@@ -1,6 +1,6 @@
 # 개발 사이클의 세션 실행
 
-[개발 사이클](../workflows/development-cycle.md#여러-회차의-독립-세션-실행)이 프로젝트 상태와 완료를 판정한다. 환경별 실행은 `dispatch`가 반환한 `hansamRoot`에서 대화 기록이 없는 새 세션을 열고 `prompt`를 전달한다. 프로젝트 신뢰 설정이 허용하면 이 시작 위치에서 Hansam의 `AGENTS.md`, `.agents/skills`, `.codex/agents`를 불러온다. 대상 프로젝트는 프롬프트의 `project`로 전달한다. 대상의 Git·상태·검증 명령은 해당 프로젝트에서 실행하고 두 경로에 필요한 환경 접근 권한을 확인한다.
+[개발 사이클](../workflows/development-cycle.md#여러-회차의-독립-세션-실행)이 프로젝트 상태와 완료를 판정한다. 환경별 실행은 `dispatch`가 반환한 `hansamRoot`에서 대화 기록이 없는 새 세션을 열고 `prompt`를 전달한다. 프로젝트 신뢰 설정이 허용하면 이 시작 위치에서 Hansam의 `AGENTS.md`, `.agents/skills`와 에이전트 정의(`.codex/agents`, `.claude-plugin`)를 불러온다. 대상 프로젝트는 프롬프트의 `project`로 전달한다. 대상의 Git·상태·검증 명령은 해당 프로젝트에서 실행하고 두 경로에 필요한 환경 접근 권한을 확인한다.
 
 ## Codex Desktop
 
@@ -43,8 +43,24 @@ codex -c windows.sandbox=mxc sandbox --include-managed-config --permission-profi
 
 ## 회차 보고
 
-관리 채팅에서 회차 시작 시 회차 번호, 실제 세션 ID, 실행 방식(Codex Desktop 또는 CLI)을 짧게 알린다. 결과를 모을 때 이 정보와 완료 또는 대기 상태를 회차별로 함께 적는다. 현재 인계의 소유는 상태 CLI의 `roundDispatch.claimedBy`로 대조한다.
+관리 채팅에서 회차 시작 시 회차 번호, 실제 세션 ID, 실행 방식(Codex Desktop, Codex CLI, Claude Code 등)을 짧게 알린다. 결과를 모을 때 이 정보와 완료 또는 대기 상태를 회차별로 함께 적는다. 현재 인계의 소유는 상태 CLI의 `roundDispatch.claimedBy`로 대조한다.
+
+## Claude Code
+
+관리 세션의 셸에서 잠금 해제를 확인한 뒤 `dispatch` 응답의 `prompt` 문자열을 **UTF-8 표준 입력**으로 새 `claude -p` 프로세스에 전달한다. 실행 위치는 `hansamRoot`이다. 이미 승인된 프로젝트·권한 설정을 사용하고 자격 증명이나 잠금 토큰을 프롬프트에 추가하지 않는다.
+
+```powershell
+$roundSession = [guid]::NewGuid().ToString()
+$dispatch.prompt | claude -p --session-id $roundSession --output-format stream-json --verbose
+```
+
+- Hansam 플러그인이 현재 범위에 설치돼 있지 않으면 `--plugin-dir <hansamRoot>`를 추가한다. 승인된 대상 경로가 `hansamRoot` 밖이면 해당 경로에 한해 `--add-dir`를 사용한다. 대상 프로젝트의 `AGENTS.md`는 자동으로 로드되지 않으므로 [작업 대상 확인](../project-connection.md#작업-대상)에 따라 직접 읽는다.
+- 지정한 UUID는 실제 세션 ID이며 `system/init` 이벤트의 `session_id`와 일치하는지 확인한다. 이 ID를 `claim`과 회차 보고에 사용한다.
+- 마지막 `result` 이벤트(`is_error`)와 프로세스 종료를 확인한다. 이 신호만으로 회차 완료나 종료를 확정하지 않고 상태 CLI의 `status`로 판정한다.
+- 헤드리스 실행은 승인 프롬프트를 띄우지 않는다. 사전에 승인된 권한 밖의 쓰기나 도구는 `result`의 `permission_denials`로 거부된다. 필요한 승인을 사용할 수 없으면 권한을 넓히지 않고 상태를 저장한 뒤 대기한다.
+- 사람이 직접 검토하거나 대기가 해소된 회차는 같은 세션 ID로 `claude --resume <session-id>`를 열어 재개한다. 이미 자신에게 인계된 실행은 같은 ID로 `cycle-state.mjs resume`을 사용하며, 남은 잠금은 기존 복구 절차를 따른다.
+- Claude Desktop에서 세션 시작 도구를 사용할 수 있으면 반환된 실제 세션 ID로 같은 절차를 적용한다.
 
 ## 다른 실행 환경
 
-새 세션 시작, 실제 세션 또는 실행 ID 조회, 종료와 사용자 개입 확인만 해당 환경에서 연결한다. 기존 `dispatch` 프롬프트와 `claim`을 사용하며 프로젝트의 샌드박스·승인·외부 도구 연결을 확인한다. Claude Code의 새 `claude -p` 실행과 구조화된 출력은 이 경계를 적용할 수 있는 후보이다. [Claude Code 실행 문서](https://code.claude.com/docs/en/headless)
+새 세션 시작, 실제 세션 또는 실행 ID 조회, 종료와 사용자 개입 확인만 해당 환경에서 연결한다. 기존 `dispatch` 프롬프트와 `claim`을 사용하며 프로젝트의 샌드박스·승인·외부 도구 연결을 확인한다.
