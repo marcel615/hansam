@@ -6,5 +6,9 @@
     "./.agents/skills/engineering",
     "./.agents/skills/technical",
     "./.agents/skills/lifecycle"
+  ],
+  "agents": [
+    "./.claude-plugin/agents/investigator.md",
+    "./.claude-plugin/agents/reviewer.md"
   ]
 }
