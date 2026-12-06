@@ -76,7 +76,7 @@ if (-not $jq) {
 
 ## 브라우저
 
-공식 Skill의 명령 예시에 앞서 이 세션 기준을 적용한다. 작업 전용 임시 디렉터리와 검증 URL을 정하고 새 격리 프로필을 사용한다. Chrome DevTools CLI는 첫 페이지 명령 전에 고정된 배포 버전의 `--sessionId`에 16진수 ID를 지정하고 `start`한다. 그 ID를 모든 명령에 전달한 뒤 성공·실패 모두 동일 세션을 `stop`하고 `status`로 확인한다. 초기 실행 예시는 다음과 같다.
+브라우저 검증은 위 CLI를 우선 사용한다. 실행 환경의 내장 브라우저 등 다른 도구를 선택해도 아래 격리·증거·정리 기준은 동일하게 적용한다. 공식 Skill의 명령 예시에 앞서 이 세션 기준을 적용한다. 작업 전용 임시 디렉터리와 검증 URL을 정하고 새 격리 프로필을 사용한다. Chrome DevTools CLI는 첫 페이지 명령 전에 고정된 배포 버전의 `--sessionId`에 16진수 ID를 지정하고 `start`한다. 그 ID를 모든 명령에 전달한 뒤 성공·실패 모두 동일 세션을 `stop`하고 `status`로 확인한다. 초기 실행 예시는 다음과 같다.
 
 ```powershell
 $evidenceDir = [System.IO.Directory]::CreateTempSubdirectory('hansam-verification-').FullName
