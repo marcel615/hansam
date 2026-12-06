@@ -23,6 +23,8 @@ Hansam은 Codex에서 요구사항 분석, 설계, 구현, 디버깅, 검증을 
 
 지침은 `AGENTS.md`를 자동으로 읽으므로 `CLAUDE.md`를 만들지 않습니다. Skill은 `.agents/skills/` 원본을 그대로 읽어 `hansam:<skill>` 이름으로 등록되며, `investigator`와 `reviewer`는 `hansam:investigator`·`hansam:reviewer` 서브 에이전트로 등록되며 역할 지침은 [공통 문서](docs/agent-roles/investigator.md)를 Codex와 함께 씁니다.
 
+Jira·Confluence·GitHub 연결은 [실행 환경별 연결](docs/project-connection.md#실행-환경별-연결)을 따릅니다.
+
 Desktop과 CLI는 Hansam 루트에서 한 번만 등록합니다. 이 범위(`local`)에서는 Hansam 폴더의 세션에만 적용되고 Skill 수정은 새 세션부터 바로 반영됩니다.
 
 ```powershell

@@ -9,7 +9,7 @@
 | 항목 | 형식과 기본값 |
 | --- | --- |
 | `development.base_branch` | 기준 브랜치 이름. 생략하면 확인한 GitHub 원격 기본 브랜치 |
-| `development.branch_prefix` | 작업 브랜치 접두사. 기본 `codex/` |
+| `development.branch_prefix` | 작업 브랜치 접두사. 기본 `hansam/` |
 | `development.protected_branches` | 브랜치 이름 목록. 원격 기본·작업 기준 브랜치와 서비스의 보호 규칙도 항상 적용 |
 | `specs.requirements` | 공식 요구사항의 저장소 루트 상대 경로 |
 | `specs.contracts` | 계약 이름과 원본의 저장소 루트 상대 경로를 담은 매핑 |

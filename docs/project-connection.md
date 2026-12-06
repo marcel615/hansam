@@ -36,6 +36,19 @@ node tools/cycle/read-yaml.mjs (Join-Path $projectRoot 'hansam.yaml')
 | `jira` | 사이트의 `site_url`과 `project_key` |
 | `confluence` | `/wiki`를 포함한 `site_url`, `space_key`, `project_records_parent_page_id`(프로젝트 기록), `task_refinement_parent_page_id`(작업 상세화 및 설계 기록). 페이지 ID는 숫자 문자열로 지정한다. |
 
-연결 계정과 권한은 Codex의 앱·MCP 또는 승인된 CLI에서 관리한다. 설정에는 대상 식별자만 적는다. 외부 작업 전 사이트와 프로젝트 또는 공간을 실제 서비스에서 확인하고, 상위 페이지가 필요할 때는 그 공간에 속하는지 확인한다. 누락·충돌·권한 문제가 있으면 영향을 받는 외부 작업을 보류하고 독립적인 엔지니어링 작업을 계속한다.
+연결 계정과 권한은 실행 환경의 앱·MCP 또는 승인된 CLI에서 관리한다. 설정에는 대상 식별자만 적는다. 외부 작업 전 사이트와 프로젝트 또는 공간을 실제 서비스에서 확인하고, 상위 페이지가 필요할 때는 그 공간에 속하는지 확인한다. 누락·충돌·권한 문제가 있으면 영향을 받는 외부 작업을 보류하고 독립적인 엔지니어링 작업을 계속한다.
+
+### 실행 환경별 연결
+
+GitHub는 모든 환경에서 `gh` CLI를 사용하며 `gh auth login`으로 인증한다. Jira와 Confluence는 Atlassian 공식 원격 MCP 서버 하나로 연결한다. 계정 인증이 필요하므로 사용자 범위에 등록하고 저장소와 `hansam.yaml`에는 설정이나 비밀값을 두지 않는다.
+
+- Codex: 앱·MCP 연결에서 Atlassian을 추가하고 로그인한다.
+- Claude Code: 아래 명령으로 등록하고 `/mcp`(또는 `claude mcp login atlassian`)에서 브라우저 OAuth 로그인을 마친다. 연결 상태는 `claude mcp list`로 확인한다.
+
+```powershell
+claude mcp add --transport http --scope user atlassian https://mcp.atlassian.com/v2/mcp
+```
+
+엔드포인트와 설정 방법은 [Atlassian Rovo MCP 시작 가이드](https://developer.atlassian.com/cloud/rovo-mcp/guides/getting-started/)와 [Claude Code MCP 문서](https://code.claude.com/docs/en/mcp)를 따른다.
 
 연결 설정이나 명시적 대상 지정이 없으면 해당 외부 서비스를 생략한다. 개발 기준과 공식 원본은 [Lifecycle 프로젝트 확인](workflows/project-context.md)을 따른다.
