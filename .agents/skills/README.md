@@ -1,6 +1,6 @@
 # Hansam Skill 구성
 
-Main은 작업에 필요한 Skill을 선택하고 관련 지침만 읽는다. 기술 스택과 프로젝트 관례는 대상 코드베이스에서 확인한다.
+각 Skill은 독립적으로 선택할 수 있다. 공통 선택·조합 원칙은 [AGENTS.md](../../AGENTS.md)를 따른다.
 
 | 배치 경로 | 책임 | 적용 기준 |
 | --- | --- | --- |
@@ -12,6 +12,6 @@ Main은 작업에 필요한 Skill을 선택하고 관련 지침만 읽는다. �
 
 Technical Skill은 기술별 특성·위험과 확인할 동작을 제시한다. 검증 전략 수립, 검사 실행과 결과 판정은 Engineering의 [verification](engineering/verification/SKILL.md)을 적용한다.
 
-Lifecycle은 [작업 발굴·정제·개발, 계약·기획·개발 및 개선 기록, 사이클](../../docs/prompts/quick.md)을 맡는다. 각 Skill은 독립적으로 선택할 수 있다. 기술별 구현·검증과 코드 리뷰는 Engineering·Technical Skill을 적용한다.
+Lifecycle은 [작업 발굴·정제·개발, 계약·기획·개발 및 개선 기록, 사이클](../../docs/prompts/quick.md)을 맡는다.
 
 Codex는 [저장소 Skill 구성](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills)과 [프로젝트 에이전트 설정](https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agents)을 사용하고, Claude Code는 [플러그인](../../README.md#claude-code에서-사용)으로 같은 Skill을 읽는다.
