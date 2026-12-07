@@ -28,7 +28,7 @@ Spring 프로젝트의 개발 관례다. 기존 프로젝트에서는 합의된 
 ## 오류 처리와 로깅
 
 - 지속 개발하는 Spring 웹 애플리케이션은 첫 API부터 `@RestControllerAdvice` 기반 공통 예외 처리기를 둔다. `global/exception`에 `GlobalExceptionHandler`, `record` 기반 `ErrorResponse`, HTTP 상태·서비스 오류 코드·기본 메시지를 가진 `ErrorCode` Enum, 이를 보유하는 `RuntimeException` 하위 타입 `BusinessException`을 기본으로 구성한다. 공통 Enum의 규모가 커지고 소유·변경 경계가 뚜렷해지면 도메인별 분리를 검토한다.
-- 예상 가능한 비즈니스 실패는 `ErrorCode`를 담은 `BusinessException`으로 표현하고 시스템 장애와 구분한다. `@ExceptionHandler`에는 처리 대상 예외 클래스를 명시하는 방식을 기본으로 한다. 일반적인 `BusinessException`과 그 하위 타입은 `@ExceptionHandler(BusinessException.class)`로 선언한 하나의 공통 핸들러에서 처리하는 것을 기본으로 한다. 고유한 응답 형식이나 처리 방식이 필요한 예외는 별도 핸들러에서 처리할 수 있다.
+- 예상 가능한 비즈니스 실패는 `ErrorCode`를 담은 `BusinessException`으로 표현하고 시스템 장애와 구분한다. `@ExceptionHandler`에는 처리 대상 예외 클래스를 명시하는 방식을 기본으로 한다. 일반적인 `BusinessException`과 그 하위 타입은 `@ExceptionHandler(BusinessException.class)`로 선언한 하나의 공통 핸들러에서 처리하는 것을 기본으로 한다. 공통 예외 처리기의 일반 오류 응답은 `ResponseEntity<ErrorResponse>`를 기본으로 하며, `ErrorCode`에 정의된 HTTP 상태를 사용하고 본문에는 `ErrorResponse` 객체를 담는다. 고유한 응답 형식이나 처리 방식이 필요한 경우에는 계약에 맞는 반환 방식을 사용하거나 별도 핸들러를 둘 수 있다.
 - 고유한 의미나 처리 방식이 있는 예외는 해당 도메인에 두고, 공통 처리가 필요하면 `BusinessException`을 상속한다. Controller, 공통 예외 처리기 또는 다른 Service에서 참조하는 도메인 예외는 코드 배치 기준에 따라 필요한 공개 범위를 가진 독립적인 최상위 클래스로 둔다. 구현 내부에서만 쓰는 예외는 중첩할 수 있다.
 - 오류 응답의 HTTP 상태·헤더·본문은 공통 오류 계약에 맞추고, 내부 예외 메시지와 민감 정보는 외부에 노출하지 않는다. 기존 앱에서 오류 처리를 공통화할 때는 현재 응답 계약을 보존한다. 계약을 변경할 때는 소비자 영향과 호환성을 확인하고, 영향을 받는 소비자의 실제 연동 경로에서 검증한다.
 - 파라미터 기반 로깅을 사용하고 Lombok을 사용하면 `@Slf4j`를 활용한다. 로그 메시지는 영어를 기본으로 하고 주요 비즈니스 이벤트, 운영 상태의 변화와 시스템 실패를 영향에 맞는 레벨로 기록한다. 원인 분석이 필요한 예외는 스택 트레이스와 필요한 식별자·실행 맥락을 남긴다. 같은 예외의 중복 기록, 민감 정보 노출과 기계적인 메서드 시작·종료 기록을 피한다. MDC, 요청 추적, 구조화된 로그는 운영 요구가 생길 때 도입한다.
