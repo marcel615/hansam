@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readYaml } from '../cycle/read-yaml.mjs';
 
@@ -9,9 +8,11 @@ const isMapping = (value) => value !== null && typeof value === 'object' && Obje
 
 async function readAgentConfig(role, registry) {
   if (!ROLES.includes(role)) throw new Error(`role은 ${ROLES.join(', ')} 중 하나여야 합니다.`);
-  if (!existsSync(registry)) return { provider: 'native' };
-
-  const { agents } = await readYaml(registry);
+  const config = await readYaml(registry).catch((error) => {
+    if (error.code === 'ENOENT') return {};
+    throw error;
+  });
+  const { agents } = config;
   if (agents === undefined) return { provider: 'native' };
   if (!isMapping(agents)) throw new Error('agents는 매핑이어야 합니다.');
   for (const key of Object.keys(agents)) {
