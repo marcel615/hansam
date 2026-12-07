@@ -6,12 +6,13 @@ Spring 프로젝트의 개발 관례다. 기존 프로젝트에서는 합의된 
 
 - 신규·기존 프로젝트 모두 새 기능은 루트 패키지 바로 아래에 도메인별로 배치한다. 프로젝트에 명시된 패키지 규칙, 설계 근거가 확인된 배치 관례나 실제 빌드·모듈 제약이 있으면 해당 기준을 따른다. 기존 코드의 파일 배치만으로는 예외를 적용하지 않는다. 별도의 `domain` 계층은 기존 모듈 경계 등 분명한 책임이 있을 때 사용한다. 도메인 안에 실제 책임에 따라 `controller`, `service`, `repository`, `entity`, `dto`, `client`, `exception`, `mapper`를 둔다. API DTO는 `dto/request`, `dto/response`에 두고 나머지 데이터 객체는 해당 책임이 있는 위치에 둔다.
 - 애플리케이션 전반의 책임은 `global`에 둔다. `global/config`, `global/exception`, `global/entity`, `global/security`, `global/dto`는 해당 책임이 생길 때 만든다. 공통 설정 클래스는 `global/config`에 책임이 드러나는 이름으로 두고, 규모나 변경 이유가 달라질 때 분리한다.
+- 독립 계약을 표현하는 DTO와 다른 클래스에서 참조하는 공개 계약 타입은 책임에 맞는 패키지의 별도 파일로 분리한다. 구현 내부에서만 사용하는 작은 보조 `record`는 중첩할 수 있다.
 - 프로젝트 포맷터 설정을 우선한다. `var`보다 명시적인 타입을 우선하고, 긴 메서드 선언과 생성자 호출은 파라미터나 인자 경계에서 줄을 나눈다. `record` 헤더는 컴포넌트 개수와 관계없이 각 컴포넌트를 별도 줄에 들여쓴다. 메서드 체인은 첫 호출을 수신 객체나 클래스와 같은 줄에 두고 주요 호출 단위로 줄을 나눈다. Stream API, AssertJ, Spring Security DSL에도 같은 기준을 적용하며 짧고 단순한 체인은 한 줄에 쓸 수 있다.
 
 ## HTTP 응답과 DTO·입력 검증
 
 - REST Controller의 일반 HTTP 응답은 `ResponseEntity<T>`를 기본으로 하고, 본문이 없으면 `ResponseEntity<Void>`를 쓴다. 상태 코드와 필요한 헤더는 HTTP 계약에 맞춘다. 스트리밍과 뷰 렌더링 등은 웹 스택에 맞는 반환 방식을 사용한다.
-- 불변 Request·Response DTO와 내부 데이터 객체는 `record`를 우선한다. 독립 계약을 표현하는 DTO는 별도 파일에 두고, 구현 내부에서만 쓰는 작은 보조 `record`는 중첩할 수 있다. 가변 상태나 사용하는 기술의 제약이 있으면 일반 클래스를 쓴다. API 입출력에는 Entity와 분리된 DTO를 기본으로 사용한다.
+- 불변 Request·Response DTO와 내부 데이터 객체는 `record`를 우선한다. 가변 상태나 사용하는 기술의 제약이 있으면 일반 클래스를 쓴다. API 입출력에는 Entity와 분리된 DTO를 기본으로 사용한다.
 - 단순한 변환에는 `from()` 등의 정적 팩토리를 사용한다. 복잡하거나 반복되는 변환은 Mapper로 분리하며, MapStruct는 반복 제거·유지보수 효과가 의존성 도입 비용을 정당화할 때 사용한다. `CursorResponse`처럼 여러 API가 동일한 계약을 공유할 때 `global/dto`에 공통 DTO를 둔다. 성공 응답의 공통 Wrapper는 API 계약에 필요한 경우에 사용한다.
 - 필수값·형식·길이·범위는 Request DTO에 Jakarta Bean Validation 제약을 선언하고 `@Valid`로 검증한다. Controller는 선언적 검증을 우선하고, 기본 제약으로 표현하기 어려운 규칙에 커스텀 어노테이션을 검토한다. 검증 실패를 공통 오류 계약으로 응답한다.
 - 비즈니스 규칙과 상태는 Service와 Entity에서 검증하고, `UNIQUE`, `NOT NULL`, `FK` 등 최종 무결성은 DB 제약으로 보장한다. 동시 요청에서 애플리케이션 사전 검증을 모두 통과해도 무결성이 유지되는지 확인한다. 제약·경합 검토에는 [Database](../../database/SKILL.md)를 적용한다.
@@ -26,9 +27,10 @@ Spring 프로젝트의 개발 관례다. 기존 프로젝트에서는 합의된 
 
 ## 오류 처리와 로깅
 
-- 지속 개발하는 Spring 웹 애플리케이션은 첫 API부터 `@RestControllerAdvice` 기반 공통 예외 처리기를 둔다. `global/exception`에 `GlobalExceptionHandler`, `record` 기반 `ErrorResponse`, HTTP 상태·서비스 오류 코드·기본 메시지를 가진 `ErrorCode` Enum, 이를 보유하는 `RuntimeException` 하위 타입 `BusinessException`을 기본으로 구성한다. 기존 앱에서 공통화할 때는 변경 범위의 예외를 공통 처리 경계에서 변환하고 기존 상태·헤더·본문 계약을 확인한다.
-- 예상 가능한 비즈니스 실패는 공통 `BusinessException` 처리로 응답하고 시스템 장애와 구분한다. 외부에는 정의된 오류 응답만 보내고 내부 예외 메시지와 민감 정보는 보호한다. 공통 Enum의 규모가 커지고 소유·변경 경계가 뚜렷해지면 도메인별 분리를 검토한다.
-- 고유한 의미나 처리 방식이 있는 예외는 해당 도메인에 두고, 공통 처리를 활용할 필요가 있으면 `BusinessException`을 상속한다. Controller, 공통 예외 처리기 또는 다른 Service에서 참조하는 도메인 예외는 필요한 공개 범위를 가진 독립적인 최상위 클래스로 둔다. 구현 내부에서만 쓰는 예외는 중첩할 수 있다.
+- 지속 개발하는 Spring 웹 애플리케이션은 첫 API부터 `@RestControllerAdvice` 기반 공통 예외 처리기를 둔다. `global/exception`에 `GlobalExceptionHandler`, `record` 기반 `ErrorResponse`, HTTP 상태·서비스 오류 코드·기본 메시지를 가진 `ErrorCode` Enum, 이를 보유하는 `RuntimeException` 하위 타입 `BusinessException`을 기본으로 구성한다. 공통 Enum의 규모가 커지고 소유·변경 경계가 뚜렷해지면 도메인별 분리를 검토한다.
+- 예상 가능한 비즈니스 실패는 `ErrorCode`를 담은 `BusinessException`으로 표현하고 시스템 장애와 구분한다. `@ExceptionHandler`에는 처리 대상 예외 클래스를 명시하는 방식을 기본으로 한다. 일반적인 `BusinessException`과 그 하위 타입은 `@ExceptionHandler(BusinessException.class)`로 선언한 하나의 공통 핸들러에서 처리하는 것을 기본으로 한다. 고유한 응답 형식이나 처리 방식이 필요한 예외는 별도 핸들러에서 처리할 수 있다.
+- 고유한 의미나 처리 방식이 있는 예외는 해당 도메인에 두고, 공통 처리가 필요하면 `BusinessException`을 상속한다. Controller, 공통 예외 처리기 또는 다른 Service에서 참조하는 도메인 예외는 코드 배치 기준에 따라 필요한 공개 범위를 가진 독립적인 최상위 클래스로 둔다. 구현 내부에서만 쓰는 예외는 중첩할 수 있다.
+- 오류 응답의 HTTP 상태·헤더·본문은 공통 오류 계약에 맞추고, 내부 예외 메시지와 민감 정보는 외부에 노출하지 않는다. 기존 앱에서 오류 처리를 공통화할 때는 현재 응답 계약을 보존한다. 계약을 변경할 때는 소비자 영향과 호환성을 확인하고, 영향을 받는 소비자의 실제 연동 경로에서 검증한다.
 - 파라미터 기반 로깅을 사용하고 Lombok을 사용하면 `@Slf4j`를 활용한다. 로그 메시지는 영어를 기본으로 하고 주요 비즈니스 이벤트, 운영 상태의 변화와 시스템 실패를 영향에 맞는 레벨로 기록한다. 원인 분석이 필요한 예외는 스택 트레이스와 필요한 식별자·실행 맥락을 남긴다. 같은 예외의 중복 기록, 민감 정보 노출과 기계적인 메서드 시작·종료 기록을 피한다. MDC, 요청 추적, 구조화된 로그는 운영 요구가 생길 때 도입한다.
 
 ## Spring Security
