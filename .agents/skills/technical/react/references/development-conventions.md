@@ -6,6 +6,7 @@
 
 - TypeScript를 기본으로 사용한다. 독립 SPA에는 Vite와 npm을 기본으로 사용하고, 라우팅이 필요하면 React Router를 활용한다. SSR 등 별도의 렌더링·배포 요구가 있으면 이를 지원하는 프레임워크를 선택한다.
 - 초기 품질 환경에 ESLint, Prettier, Vitest를 포함하고 컴포넌트 테스트에는 React Testing Library를 사용한다. 도구의 설치·구성과 첫 실행은 [Project Bootstrap](../../../engineering/project-bootstrap/SKILL.md)을 따른다.
+- 초기 ESLint 구성에는 프로젝트의 React·ESLint 버전에 맞는 공식 `eslint-plugin-react-hooks` 권장 설정을 적용한다. 프로젝트의 린트 명령으로 Hook 호출 규칙 위반과 Hook 의존성 누락이 자동 검출되는지 확인한다. [React 공식 문서](https://react.dev/reference/eslint-plugin-react-hooks)
 
 ## 디렉터리 구조
 
