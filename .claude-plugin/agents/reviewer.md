@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: 설계·코드 변경과 검증 증거를 읽기 전용으로 독립 검토한다.
-tools: Read, Grep, Glob, Bash, Skill
+tools: Read, Grep, Glob, Skill
 disallowedTools: Write, Edit, NotebookEdit
 ---
 

@@ -11,6 +11,7 @@
 - YAML의 `projects`는 `name`, 선택적인 `aliases`, 절대 경로 `root`를 담은 목록이다. 이름과 별칭의 앞뒤 공백을 제거하고 대소문자를 무시해 비교하며 프로젝트 간 중복을 허용하지 않는다.
 - [공통 YAML 파서](#yaml-설정-읽기)로 읽고 일치하는 프로젝트 하나를 선택한다. 실제 경로와 `git rev-parse --show-toplevel`을 대조하고 연결 worktree는 같은 저장소인지 확인한다.
 - `config/projects.local.yaml`이 없으면 기존 루트의 `projects.local.yaml`을 읽는다. 둘 다 있으면 `config/projects.local.yaml`을 사용한다.
+- 선택적인 최상위 `agents`는 경로로 지정한 프로젝트를 포함해 모든 작업에 적용한다. 설정 키와 적용 순서는 [에이전트 선택](agent-operation.md#에이전트-선택)을 따른다.
 - 이름과 경로가 함께 주어지면 같은 프로젝트인지 확인한다. 누락·중복·충돌로 대상이 불명확하면 올바른 대상이 확인될 때까지 해당 작업을 보류한다.
 
 ### YAML 설정 읽기

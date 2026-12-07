@@ -1,6 +1,6 @@
 # 에이전트 운영
 
-Main이 요구사항 분석부터 구현·검증까지 책임진다. 독립적인 관점이나 병렬 조사가 결과를 바꿀 수 있고 사용자 지시와 실행 환경이 허용할 때 실행 환경의 서브 에이전트 기능(Codex, Claude Code)을 사용한다.
+작업을 시작한 Codex 또는 Claude Code 세션이 Main으로서 요구사항 분석부터 구현·검증까지 책임진다. 독립적인 관점이나 병렬 조사가 결과를 바꿀 수 있고 사용자 지시와 실행 환경이 허용할 때 위임한다.
 
 | 역할 | 호출 기준 |
 | --- | --- |
@@ -13,29 +13,71 @@ Main이 요구사항 분석부터 구현·검증까지 책임진다. 독립적�
 
 실행 환경의 기본 탐색 에이전트(Codex `explorer`, Claude Code `Explore`)는 범위가 좁은 코드 탐색에 활용할 수 있다. `investigator`는 코드·로그·공식 자료를 대조해 가설의 근거를 확인하고, `reviewer`는 검토 기준에 비춰 변경의 위험을 판단한다. Main이 구현과 승인된 외부 상태 변경을 담당한다.
 
+## 에이전트 선택
+
+호출 기준에 해당하면 사용자가 지정한 공급자를 우선한다. 지정이 없으면 등록이나 별칭 조회가 필요 없는 작업에서도 [공통 YAML 파서](project-connection.md#yaml-설정-읽기)로 로컬 설정을 읽는다. `config/projects.local.yaml`을 우선하고, 없으면 루트의 `projects.local.yaml`을 사용한다. 파일, 최상위 `agents` 키 또는 해당 역할 키가 없으면 `native`를 사용한다. 명시적으로 넣은 `agents`는 매핑이어야 하며 키는 `investigator`와 `reviewer`, 값은 아래 네 문자열을 사용한다. 파싱 오류나 유효하지 않은 해당 설정은 사용자에게 알리고 해당 역할의 설정 기반 선택을 보류한다.
+
+| 값 | 실행 |
+| --- | --- |
+| `native` | Main의 네이티브 서브 에이전트 호출 |
+| `codex` | Main이 Codex면 네이티브 호출, Claude Code면 Codex CLI 독립 세션 실행 |
+| `claude` | Main이 Claude Code면 네이티브 호출, Codex면 Claude Code CLI 독립 세션 실행 |
+| `auto` | 작업 특성, 독립 관점의 필요성, 실행 가능 여부와 비용을 고려해 Main이 선택. 특별한 이유가 없으면 `native` 사용 |
+
+- 설정이나 `auto`로 선택한 다른 AI를 호출할 수 없거나 결과를 받지 못하면 Main이 같은 역할의 네이티브 에이전트로 대체하고 실패 원인과 대체 결과를 보고한다. 이미 네이티브 호출을 시도했다면 동일 경로로 대체하지 않는다.
+- 사용자가 특정 AI를 지정한 호출에 실패하면 원인을 알리고 해당 위임에 대한 사용자 결정을 기다린다. 미결 위임과 독립적인 작업은 계속한다.
+- 필수 독립 리뷰 결과를 확보하지 못하면 [기존 리뷰 게이트](workflows/development.md#검증리뷰pr)에 따라 머지를 보류한다.
+
 ## 위임과 결과
 
 - 조사 질문 또는 검토 목적, Hansam 및 대상 저장소 경로, 적용 지침, 허용 범위·작업, 필요한 경우 기준·검토 SHA와 관련 증거를 전달한다. 독립 판단에 필요한 자료만 주고 Main의 잠정 결론은 필요한 경우에 공유한다.
 - `investigator`와 `reviewer`는 부모가 사용할 수 있는 [Engineering·Technical Skill](../.agents/skills/README.md)에서 필요한 항목을 선택한다. 탐색 목록에 경로가 드러나지 않으면 Main이 해당 `SKILL.md` 경로를 전달한다.
 - 서브 에이전트는 파일과 외부 상태를 읽기 전용으로 다루고 추가 위임을 하지 않는다. 이를 환경이 어디까지 강제하는지는 아래 실행 환경별 권한을 따른다.
 - Main은 반환된 파일·줄·자료와 증거를 직접 대조하고, 상충하거나 미검증인 결과를 확인한 뒤 최종 판단과 검증에 반영한다.
-- 쓰기 차단을 강제해야 하는 조사·검토는 읽기 전용으로 제한한 별도 세션에서 위임한다.
+- 위임 경로에서 요구되는 읽기 전용 권한을 확보할 수 없으면 호출 실패 규칙을 적용한다.
 
 ## 실행 환경별 설정과 권한
 
 권한 모델은 환경마다 다르다. 같은 이름의 설정이라도 다른 환경에 적용된다고 가정하지 않는다.
 
-### Codex
+### Codex 네이티브
 
 - 정의는 `.codex/agents/*.toml`이다. `[features]`가 앱·플러그인과 권한 요청 기능을 끈다.
 - 위임 시 부모 턴의 활성 샌드박스와 승인 정책을 상속한다. `/permissions` 또는 앱의 권한 모드로 바꾼 런타임 권한도 적용된다. 역할 TOML의 `sandbox_mode`는 별도 쓰기 제한을 강제할 수 없다.
-- 설정된 MCP 연결도 상속된다. 외부 변경 권한은 연결 계정과 서버 정책이 결정한다. 쓰기 차단을 강제해야 하면 읽기 전용 샌드박스와 읽기 권한만 가진 MCP 연결을 사용하는 별도 세션에서 위임한다.
+- 호출 전에 Main의 활성 샌드박스가 읽기 전용이고 권한 확대가 차단됐는지 확인한다. MCP 연결도 상속되므로 연결 계정과 서버 정책이 읽기만 허용해야 한다. `agents.max_depth`는 Main이 부른 서브 에이전트에서 추가 위임을 차단하는 깊이 `1`을 사용한다. 필요한 제한을 확보할 수 없으면 호출 불가로 처리한다.
 
 [Codex 서브 에이전트 공식 문서](https://learn.chatgpt.com/docs/agent-configuration/subagents)
 
-### Claude Code
+### Claude Code 네이티브
 
-- 정의는 `.claude-plugin/agents/*.md`이고 플러그인(`.claude-plugin/plugin.json`)이 `hansam:investigator`와 `hansam:reviewer`로 등록한다. Agent 도구의 `subagent_type`, `@agent-hansam:reviewer` 멘션 또는 `claude -p --plugin-dir <Hansam 루트> --agent hansam:reviewer`로 호출한다.
-- 도구 범위는 프런트매터의 `tools` 허용 목록과 `disallowedTools`(Write, Edit, NotebookEdit)가 정한다. 허용 목록에 없는 도구는 쓸 수 없다. Agent 도구를 주지 않아 추가 위임은 할 수 없고, MCP 도구는 열거하지 않아 쓰지 않는다. 플러그인이 제공하는 에이전트는 `permissionMode`, `hooks`, `mcpServers` 설정이 무시되므로 이 값으로 권한을 정하지 않는다.
-- Bash는 허용하므로 Bash를 통한 상태 변경은 도구 정의가 막지 못한다. 금지는 역할 지침과 세션의 권한·승인 설정에 의존한다. 강제가 필요하면 위의 별도 읽기 전용 세션을 쓴다.
+- 정의는 `.claude-plugin/agents/*.md`이고 플러그인(`.claude-plugin/plugin.json`)이 `hansam:investigator`와 `hansam:reviewer`로 등록한다. Agent 도구의 `subagent_type`이나 `@agent-hansam:reviewer` 멘션을 사용한다.
+- 역할의 도구 허용 목록에서 파일 편집, Bash, MCP, 추가 위임 도구를 제외한다. 플러그인 에이전트에서 무시되는 `permissionMode`, `hooks`, `mcpServers`에 권한을 의존하지 않는다.
 - 서브 에이전트도 `AGENTS.md`를 읽고 Skill 도구로 Engineering·Technical Skill을 직접 호출한다.
+
+### 다른 AI의 CLI
+
+Hansam 루트에서 새 세션으로 실행한다. `$role`은 `investigator` 또는 `reviewer`이고, `$prompt`에는 위임 내용과 `AGENTS.md`, `docs/agent-roles/$role.md`를 먼저 읽고 적용하라는 지시를 넣는다. 대상 저장소는 절대 경로로 전달한다. 세션에 글쓰기·외부 상태 변경·추가 위임을 금지하고, 실행이나 Git 조회가 도구 제한에 걸리면 Main이 필요한 읽기 증거를 제공한다.
+
+**Codex → Claude Code**
+
+```powershell
+$tools = if ($role -eq 'investigator') { 'Read,Grep,Glob,Skill,WebFetch,WebSearch' } else { 'Read,Grep,Glob,Skill' }
+$prompt | claude -p --plugin-dir . --agent "hansam:$role" `
+    --tools $tools --setting-sources '' --strict-mcp-config --permission-mode dontAsk `
+    --no-session-persistence --verbose --output-format stream-json
+```
+
+대상 저장소가 별도 경로라면 `--add-dir`에 그 절대 경로를 추가한다. 도구 허용 목록과 MCP 제한을 지원하는 버전을 사용하고 신뢰된 Hansam 플러그인만 로드한다. `system.init`에서 역할 등록, 도구 허용 목록, MCP 연결이 비어 있는지 확인한다. 관리 정책 등으로 제한을 확보할 수 없으면 호출을 중단한다. 종료 코드와 `result` 이벤트의 `is_error`, `result`를 확인한다.
+
+**Claude Code → Codex**
+
+```powershell
+$prompt | codex exec --ignore-user-config --ignore-rules --ephemeral --strict-config `
+    --sandbox read-only -c 'approval_policy="never"' -c 'web_search="disabled"' `
+    --disable apps --disable plugins --disable hooks --disable request_permissions_tool `
+    --disable multi_agent --disable multi_agent_v2 --json -
+```
+
+CLI가 읽기 전용 샌드박스를 실제로 제공하는 환경에서 사용한다. Windows에서 기본 샌드박스가 파일 읽기를 막고 MXC를 지원한다면 `-c 'windows.sandbox="mxc"'`를 추가한다. 프로젝트·관리 설정에서 활성 MCP 서버나 외부 변경 도구가 주입되는지 확인하고, 차단할 수 없으면 호출을 중단한다. 대상 저장소로 작업 디렉터리를 바꾸거나 신뢰 설정을 등록할 필요 없이 절대 경로로 읽는다. 종료 코드와 `turn.completed`, 최종 `agent_message`를 함께 확인한다. 정상 종료했더라도 역할에 필요한 근거를 읽지 못한 응답은 실패로 처리한다.
+
+두 방향 모두 실행 전 CLI와 인증 상태를 확인한다. 실행 불가, 권한 경계 확보 실패, 비정상 종료 또는 유효한 역할 결과 미수신을 호출 실패로 처리한다. 호출 옵션은 각 CLI의 도움말과 공식 문서를 대조한다. [Claude Code CLI](https://code.claude.com/docs/en/cli-reference) · [Codex 구성](https://learn.chatgpt.com/docs/config-file/config-reference)

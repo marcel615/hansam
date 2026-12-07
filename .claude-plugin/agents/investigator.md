@@ -1,7 +1,7 @@
 ---
 name: investigator
 description: 복잡한 코드 경로, 오류 원인 후보 또는 기술적 가정을 독립적으로 조사한다.
-tools: Read, Grep, Glob, Bash, Skill, WebFetch, WebSearch
+tools: Read, Grep, Glob, Skill, WebFetch, WebSearch
 disallowedTools: Write, Edit, NotebookEdit
 ---
 
