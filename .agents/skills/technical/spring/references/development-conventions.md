@@ -32,7 +32,8 @@
 
 - Spring Security 설정은 `global/config/SecurityConfig.java`에서 관리하고 Servlet 스택에서는 `SecurityFilterChain` Bean과 Lambda DSL을 기본으로 사용한다. 인증·인가 인프라는 `global/security`에 배치하고 Filter·Handler·Principal 하위 패키지와 별도 설정은 실제 책임이 생길 때 나눈다. 로그인·로그아웃·토큰 갱신의 비즈니스 유스케이스는 해당 도메인에서 관리한다. 세션·JWT 등 인증 방식은 프로젝트에 맞게 선택한다.
 - 공개 API를 명시적으로 허용하고 나머지는 안전한 기본 접근 정책을 적용한다. CSRF 보호 변경은 자격 증명 전달 방식과 브라우저 요청 경계를 확인한 뒤 필요한 범위에서만 적용한다. CORS와 세션 정책은 실제 인증 방식과 연동 환경에 맞춘다.
-- URL 접근 정책과 Service 수준의 자원 권한·소유권을 각각 검증한다. Servlet 스택에서는 `AuthenticationEntryPoint`와 `AccessDeniedHandler`를 활용하고, 메서드 수준 선언이 필요하면 `@EnableMethodSecurity`와 `@PreAuthorize`를 사용한다. WebFlux에서는 `SecurityWebFilterChain`과 리액티브 오류 처리 API를 사용하고 필요에 따라 `@EnableReactiveMethodSecurity`를 적용한다. 두 스택 모두 보안 오류 응답을 일반 API의 오류 계약과 통일한다. 권한·세션·토큰과 허용·거부 검증에는 [Security](../../security/SKILL.md)를 적용한다.
+- URL 접근 정책과 Service 수준의 자원 권한·소유권을 각각 검증한다. Servlet 스택에서 메서드 수준 선언이 필요하면 `@EnableMethodSecurity`와 `@PreAuthorize`를 사용한다. WebFlux에서는 `SecurityWebFilterChain`을 사용하고 필요에 따라 `@EnableReactiveMethodSecurity`를 적용한다. 권한·세션·토큰과 허용·거부 검증에는 [Security](../../security/SKILL.md)를 적용한다.
+- 인증·인가 실패는 웹 스택과 인증 방식에 맞는 경로로 처리한다. Servlet 스택에서 실패 응답을 커스터마이징할 때는 `AuthenticationEntryPoint`와 `AccessDeniedHandler`를 표준 확장 지점으로 활용할 수 있다. WebFlux에서는 필요에 따라 리액티브 오류 처리 API를 활용한다. 응답을 조정할 때는 프로토콜이 요구하는 HTTP 상태 코드와 헤더를 보존하고, API 오류 응답 계약을 유지한다.
 
 ## Entity와 Auditing
 
