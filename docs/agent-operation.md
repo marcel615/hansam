@@ -57,26 +57,49 @@
 
 Hansam 루트에서 읽기 전용 권한을 적용한 새 세션으로 실행한다. `$role`은 `investigator` 또는 `reviewer`이고, `$prompt`에는 위임 내용과 `AGENTS.md`, `docs/agent-roles/$role.md`를 먼저 읽고 적용하라는 지시를 넣는다. 대상 저장소는 절대 경로로 전달한다. 세션에 글쓰기·외부 상태 변경·추가 위임을 금지하고, 실행이나 Git 조회가 도구 제한에 걸리면 Main이 필요한 읽기 증거를 제공한다.
 
+실제 작업을 넘기기 전에 CLI 버전·인증, 사용할 권한 옵션, 적용되는 설정과 MCP 제한을 확인한다. 경우에 맞는 CLI 도움말·설정 조회·샌드박스 검사로 확인한다. 제한을 확인할 수 없으면 작업을 전달하지 않고 [호출 실패 규칙](#에이전트-선택)을 적용한다.
+
 **Codex → Claude Code**
+
+실행 전에 신뢰된 Hansam 플러그인의 역할 등록과 도구 목록을 확인하고 CLI가 아래 옵션을 지원하는지 확인한다. `--tools`로 기본 도구를 한정하고, `dontAsk`로 권한 요청을 막으며, `--disallowedTools 'mcp__*'`로 MCP 도구를 제외한다. `--setting-sources ''`는 사용자·프로젝트·로컬 설정을 제외하며 관리 설정은 별도로 확인한다. `--strict-mcp-config`는 일반 MCP 등록을 건너뛴다. 관리 정책의 `managed-mcp.json`은 이 옵션과 충돌하며, `managedMcpServers` 등 별도 주입 경로도 확인한다. 적용 설정을 확인하는 데 `claude mcp list`를 참고할 수 있다. 이 명령은 일반 환경의 등록을 보여 주고 연결 상태를 조회할 수 있으므로, 교차 세션의 도구 제한을 증명하는 용도로 사용하지 않는다. [Claude Code 권한 설정](https://code.claude.com/docs/en/permissions#tool-name-wildcards) · [관리형 MCP](https://code.claude.com/docs/en/managed-mcp)
 
 ```powershell
 $tools = if ($role -eq 'investigator') { 'Read,Grep,Glob,Skill,WebFetch,WebSearch' } else { 'Read,Grep,Glob,Skill' }
 $prompt | claude -p --plugin-dir . --agent "hansam:$role" `
-    --tools $tools --setting-sources '' --strict-mcp-config --permission-mode dontAsk `
+    --tools $tools --disallowedTools 'mcp__*' --setting-sources '' --strict-mcp-config --permission-mode dontAsk `
     --no-session-persistence --verbose --output-format stream-json
 ```
 
-대상 저장소가 별도 경로라면 `--add-dir`에 그 절대 경로를 추가한다. 도구 허용 목록과 MCP 제한을 지원하는 버전을 사용하고 신뢰된 Hansam 플러그인만 로드한다. `--tools`는 교차 CLI 세션의 도구를 제한한다. `system.init`에서 역할 등록, 허용 도구만 노출되는지, MCP 연결이 비어 있는지 확인한다. 관리 정책 등으로 제한을 확보할 수 없으면 호출을 중단한다. 종료 코드와 `result` 이벤트의 `is_error`, `result`를 확인한다.
+대상 저장소가 별도 경로라면 `--add-dir`에 그 절대 경로를 추가한다. 실행 시 `system.init`에서 역할 등록, 허용 도구, MCP 연결이 비어 있는지 재확인한다. 예상과 다르면 중단하고 호출 실패로 처리한다. 종료 코드와 `result` 이벤트의 `is_error`, `result`를 확인한다.
 
 **Claude Code → Codex**
 
+실행 전에 읽기 전용 샌드박스, 권한 요청 차단, 도구 비활성화 옵션을 확인한다. 새 Windows 환경에서 샌드박스 확인이 필요하면 `codex sandbox --include-managed-config --permission-profile :read-only -- cmd.exe /d /c type AGENTS.md`처럼 모델을 호출하지 않는 읽기 검사를 사용한다. MXC가 필요한 환경에서는 검사와 실제 실행 모두 `-c 'windows.sandbox="mxc"'`를 적용한다.
+
+`mcp list`에 실제 실행과 같은 기능 제한과 서버별 비활성화 옵션을 전달한다. 이 조회는 `exec --ignore-user-config`의 설정 범위를 재현하지 않으므로 보수적인 검사로 사용한다. 활성 항목은 출처를 확인해 필요하면 아래와 같이 명시적으로 비활성화하고 다시 조회한다. 프로젝트·관리 설정과 실행 환경이 별도로 주입하는 연결이나 외부 변경 도구도 확인한다.
+
 ```powershell
-$prompt | codex exec --ignore-user-config --ignore-rules --ephemeral --strict-config `
-    --sandbox read-only -c 'approval_policy="never"' -c 'web_search="disabled"' `
-    --disable apps --disable plugins --disable hooks --disable request_permissions_tool `
-    --disable multi_agent --disable multi_agent_v2 --json -
+$codexOptions = @(
+    '-c', 'approval_policy="never"', '-c', 'web_search="disabled"',
+    '--disable', 'apps', '--disable', 'plugins', '--disable', 'hooks',
+    '--disable', 'request_permissions_tool', '--disable', 'multi_agent', '--disable', 'multi_agent_v2'
+)
+# 필요하면 실제 서버 ID로 교체한다.
+# $codexOptions += '-c', 'mcp_servers.<id>.enabled=false'
+# $codexOptions += '-c', 'windows.sandbox="mxc"'
+$mcpJson = codex @codexOptions mcp list --json
+if ($LASTEXITCODE -ne 0 -or -not $mcpJson) { throw 'Codex MCP 조회 실패' }
+$mcpServers = $mcpJson -join "`n" | ConvertFrom-Json -ErrorAction Stop
+if ($mcpServers | Where-Object enabled) { throw 'Codex에 활성 MCP 서버가 있음' }
 ```
 
-CLI가 읽기 전용 샌드박스를 실제로 제공하는 환경에서 사용한다. Windows에서 기본 샌드박스가 파일 읽기를 막고 MXC를 지원한다면 `-c 'windows.sandbox="mxc"'`를 추가한다. 프로젝트·관리 설정에서 활성 MCP 서버나 외부 변경 도구가 주입되는지 확인하고, 차단할 수 없으면 호출을 중단한다. 대상 저장소로 작업 디렉터리를 바꾸거나 신뢰 설정을 등록할 필요 없이 절대 경로로 읽는다. 종료 코드와 `turn.completed`, 최종 `agent_message`를 함께 확인한다. 정상 종료했더라도 역할에 필요한 근거를 읽지 못한 응답은 실패로 처리한다.
+권한과 연결 제한을 모두 확인한 뒤 같은 옵션으로 실행한다.
 
-두 방향 모두 실행 전 CLI와 인증 상태를 확인한다. 실행 불가, 권한 경계 확보 실패, 비정상 종료 또는 유효한 역할 결과 미수신을 호출 실패로 처리한다. 호출 옵션은 각 CLI의 도움말과 공식 문서를 대조한다. [Claude Code CLI](https://code.claude.com/docs/en/cli-reference) · [Codex 구성](https://learn.chatgpt.com/docs/config-file/config-reference)
+```powershell
+$prompt | codex exec @codexOptions --ignore-user-config --ignore-rules --ephemeral --strict-config `
+    --sandbox read-only --json -
+```
+
+대상 저장소는 절대 경로로 읽는다. 종료 코드와 `turn.completed`, 최종 `agent_message`를 함께 확인한다. 정상 종료했더라도 역할에 필요한 근거를 읽지 못한 응답은 실패로 처리한다. [Codex CLI 옵션](https://learn.chatgpt.com/docs/cli/reference)
+
+실행 불가, 권한 경계 확보 실패, 비정상 종료 또는 유효한 역할 결과 미수신을 호출 실패로 처리한다.
