@@ -1,8 +1,12 @@
 # 실제 값은 Hansam 루트의 projects.local.yaml에 등록한다.
-# Agent provider options: native, codex, claude, auto
+# provider에는 native, codex, claude, auto를 사용할 수 있다.
+# model과 effort는 codex 또는 claude를 교차 CLI로 실행할 때 적용한다.
 agents:
   investigator: native
-  reviewer: claude
+  reviewer:
+    provider: claude
+    model: sonnet 5.5
+    effort: high
 
 projects:
   - name: Example Project
