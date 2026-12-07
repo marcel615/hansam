@@ -5,7 +5,7 @@ description: Java·Spring 애플리케이션을 구축하고 요청 처리, 빈 
 
 # Java·Spring
 
-신규 Spring 프로젝트를 구축하거나 Spring 애플리케이션의 설계, 코드 리뷰, 코드 구조·구현·테스트·빌드·설정 결정을 할 때는 [Spring 개발 관례](references/development-conventions.md)의 해당 절을 먼저 읽는다. 신규 프로젝트에는 이를 기본으로 적용하고, 기존 프로젝트에서는 확립된 기술 선택·코드 관례·설정과 계약을 우선한다.
+신규 Spring 프로젝트를 구축하거나 Spring 애플리케이션의 설계, 코드 리뷰, 코드 구조·구현·테스트·빌드·설정 결정을 할 때는 [Spring 개발 관례](references/development-conventions.md)의 해당 절을 먼저 읽는다.
 
 - 빌드 래퍼, Java 도구 체인, 해석된 Spring 의존성과 활성 프로필을 확인한다. 요청을 처리하는 웹 스택과 실제 등록된 빈을 파악하고 해당 버전의 공식 문서에서 구성과 기본값을 확인한다.
 - `Controller`·`Service`·`Client`, `Request`·`Response`처럼 기술적 역할을 드러내는 이름을 프로젝트 관례에 맞춰 쓴다. 패키지 이동 시 컴포넌트·엔티티·리포지토리 스캔 범위와 패키지 공개 범위를 확인한다.
