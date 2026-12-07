@@ -15,15 +15,15 @@
 
 ## 에이전트 선택
 
-호출 기준에 해당하면 등록이나 별칭 조회가 필요 없는 작업에서도 Hansam 루트의 `projects.local.yaml`에서 해당 역할을 확인한다. `agents`의 `investigator`와 `reviewer`에는 공급자 문자열 또는 매핑을 지정할 수 있다. 매핑에서 `provider`는 필수이며 `model`과 `effort`는 선택이다. 파일, `agents` 또는 해당 역할이 생략되면 `native`를 사용한다. [등록 예시](../projects.example.yaml)
-
-Hansam 루트에서 아래 명령으로 역할 설정 `$agentConfig`를 읽는다. 스크립트는 [공통 YAML 파서](project-connection.md#yaml-설정-읽기)를 사용한다. 오류가 나면 사용자에게 알리고 해당 역할의 설정 기반 선택을 보류한다. 사용자가 공급자를 명시한 경우에는 그 선택을 우선하고, 유효한 역할 설정이 없으면 `$agentConfig = @{}`로 진행한다.
+위임이 필요하면 프로젝트 등록이나 별칭 조회 여부와 관계없이 Hansam 루트에서 아래 명령으로 `$role`의 설정을 읽고 검증한다. 스크립트는 `projects.local.yaml`에서 `agents`를 읽고, 파일이나 해당 설정이 없으면 `native`를 반환한다. [공통 YAML 파서](project-connection.md#yaml-설정-읽기)
 
 ```powershell
 $agentConfig = & ./tools/agents/read-agent-config.ps1 -Role $role
 ```
 
-사용자 지정이 없으면 `$agentConfig.provider`로 공급자를 선택한다. `model`은 모델 ID 또는 별칭이며 `effort`는 CLI 추론 강도다. 두 값은 `codex` 또는 `claude` 매핑에서만 지정할 수 있고, 실제 교차 CLI의 공급자가 그 매핑의 `provider`와 일치할 때 적용한다. 네이티브 호출은 기존 역할 정의와 부모 세션 설정을 사용한다.
+`agents.investigator`와 `agents.reviewer`는 기존 공급자 문자열 또는 매핑을 지원한다. 매핑의 `provider`는 필수이며 `model`과 `effort`는 선택이다. `model`에는 공백 없는 CLI 모델 ID 또는 별칭을 적는다. 두 선택 값은 `codex` 또는 `claude` 매핑에서만 지정할 수 있고, 같은 공급자의 교차 CLI 실행에 적용한다. [등록 예시](../projects.example.yaml)
+
+사용자가 지정한 공급자를 우선하고, 지정이 없으면 `$agentConfig.provider`를 사용한다. 설정을 읽는 중 오류가 나면 사용자에게 알리고 설정 기반 선택을 보류한다. 사용자가 공급자를 명시했다면 `$agentConfig = @{}`로 진행한다. 네이티브 호출은 기존 역할 정의와 부모 세션 설정을 사용한다.
 
 | 값 | 실행 |
 | --- | --- |
