@@ -7,6 +7,7 @@ Hansam은 Codex와 Claude Code에서 요구사항 분석, 설계, 구현, 디버
 - [공통 규칙](AGENTS.md)은 Main의 작업 원칙, 권한과 검증 기준을 정의합니다.
 - [Skill 구성](.agents/skills/README.md)은 Engineering·Technical·Lifecycle의 책임과 배치 기준을 설명합니다.
 - [프로젝트 연결](docs/project-connection.md)은 선택적인 로컬 등록과 Jira·Confluence 대상을 설명합니다.
+- [에이전트 운영](docs/agent-operation.md)은 조사·리뷰 역할의 공통 설정과 Codex·Claude Code 간 위임 방법을 설명합니다.
 - [Lifecycle 작업 요청 예시](docs/prompts/quick.md)와 [프로젝트 확인 절차](docs/workflows/project-context.md)에서 선택적인 프로젝트 설정과 Jira·Confluence 운영을 확인할 수 있습니다.
 
 | 경로 | 책임 |
@@ -14,7 +15,7 @@ Hansam은 Codex와 Claude Code에서 요구사항 분석, 설계, 구현, 디버
 | `.agents/skills/` | Codex와 Claude Code가 읽는 저장소 Skill |
 | `.codex/agents/` | Codex 프로젝트 에이전트 정의 |
 | `.claude-plugin/` | Claude Code가 `.agents/skills/`를 `hansam:*` Skill로 읽는 매니페스트와 서브 에이전트 정의 |
-| `config/` | 로컬 프로젝트 등록 예시 |
+| `projects.example.yaml` | 로컬 프로젝트 등록과 에이전트 설정 예시 |
 | `docs/` | 프로젝트 연결과 운영 절차 |
 | `templates/` | 프로젝트 설정과 작업·명세 양식 |
 | `tools/verification/` | [공통 검증 CLI](docs/verification-tools.md)의 저장소 전용 의존성 |

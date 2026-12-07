@@ -1,0 +1,11 @@
+# 실제 값은 Hansam 루트의 projects.local.yaml에 등록한다.
+# Agent provider options: native, codex, claude, auto
+agents:
+  investigator: native
+  reviewer: claude
+
+projects:
+  - name: Example Project
+    aliases:
+      - Example
+    root: '<프로젝트 Git 루트의 절대 경로>'

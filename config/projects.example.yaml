@@ -1,6 +1,0 @@
-# 실제 값은 같은 디렉터리의 projects.local.yaml에 등록한다.
-projects:
-  - name: Example Project
-    aliases:
-      - Example
-    root: '<프로젝트 Git 루트의 절대 경로>'

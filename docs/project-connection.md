@@ -6,11 +6,11 @@
 
 프로젝트 고유 지침을 작성할 때는 [AGENTS.md 예시](../templates/AGENTS.example.md)를 선택적으로 참고할 수 있다. 필요한 항목에 프로젝트에서 합의한 내용을 적고 기존 문서가 있으면 경로를 연결한다.
 
-이름이나 별칭으로 프로젝트를 지정하려면 [등록 예시](../config/projects.example.yaml)를 `config/projects.local.yaml`로 복사해 실제 값을 입력한다. 파일은 로컬에서 관리한다.
+이름이나 별칭으로 프로젝트를 지정하려면 [등록 예시](../projects.example.yaml)를 Hansam 루트의 `projects.local.yaml`로 복사해 실제 값을 입력한다. 파일은 로컬에서 관리한다.
 
 - YAML의 `projects`는 `name`, 선택적인 `aliases`, 절대 경로 `root`를 담은 목록이다. 이름과 별칭의 앞뒤 공백을 제거하고 대소문자를 무시해 비교하며 프로젝트 간 중복을 허용하지 않는다.
 - [공통 YAML 파서](#yaml-설정-읽기)로 읽고 일치하는 프로젝트 하나를 선택한다. 실제 경로와 `git rev-parse --show-toplevel`을 대조하고 연결 worktree는 같은 저장소인지 확인한다.
-- `config/projects.local.yaml`이 없으면 기존 루트의 `projects.local.yaml`을 읽는다. 둘 다 있으면 `config/projects.local.yaml`을 사용한다.
+- 선택적인 최상위 `agents`는 경로로 지정한 프로젝트를 포함해 모든 작업에 적용한다. 설정 키와 적용 순서는 [에이전트 선택](agent-operation.md#에이전트-선택)을 따른다.
 - 이름과 경로가 함께 주어지면 같은 프로젝트인지 확인한다. 누락·중복·충돌로 대상이 불명확하면 올바른 대상이 확인될 때까지 해당 작업을 보류한다.
 
 ### YAML 설정 읽기
@@ -18,12 +18,7 @@
 Hansam 루트에서 Node.js 22.12 이상과 [사이클 도구의 고정 YAML 파서](../tools/cycle/package-lock.json)를 사용한다. 최초 사용 시 또는 의존성 변경 후에만 `npm ci --prefix tools/cycle --ignore-scripts`를 실행한다. 파서는 등록 파일과 프로젝트의 `hansam.yaml`을 JSON으로 읽고 중복 키와 잘못된 매핑을 거절한다. 파일 선택과 프로젝트 검증은 위 절차를 적용한다.
 
 ```powershell
-$registry = if (Test-Path -LiteralPath 'config/projects.local.yaml') {
-    'config/projects.local.yaml'
-} else {
-    'projects.local.yaml'
-}
-node tools/cycle/read-yaml.mjs $registry
+node tools/cycle/read-yaml.mjs projects.local.yaml
 node tools/cycle/read-yaml.mjs (Join-Path $projectRoot 'hansam.yaml')
 ```
 
