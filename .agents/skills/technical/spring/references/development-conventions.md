@@ -1,0 +1,72 @@
+# Spring 개발 관례
+
+신규 Spring 프로젝트의 기본 관례다. 합의된 기술 선택과 외부 계약을 따르고, 기존 프로젝트에서는 확립된 구조·도구·작성 관례를 우선한다. 현재 기능과 실행·검증에 필요한 클래스, 패키지, 의존성, 설정 파일만 추가한다.
+
+## 코드 배치와 작성
+
+- 루트 패키지 바로 아래에 도메인별 패키지를 배치한다. 별도의 `domain` 계층은 기존 모듈 경계 등 분명한 책임이 있을 때 사용한다. 도메인 안에 실제 책임에 따라 `controller`, `service`, `repository`, `entity`, `dto`, `client`, `exception`, `mapper`를 둔다. API DTO는 `dto/request`, `dto/response`에 두고 나머지 데이터 객체는 해당 책임이 있는 위치에 둔다.
+- 애플리케이션 전반의 책임은 `global`에 둔다. `global/config`, `global/exception`, `global/entity`, `global/security`, `global/dto`는 해당 책임이 생길 때 만든다. 공통 설정 클래스는 `global/config`에 책임이 드러나는 이름으로 두고, 규모나 변경 이유가 달라질 때 분리한다.
+- `var`보다 명시적인 타입을 우선한다. 메서드 체인은 첫 호출을 수신 객체나 클래스와 같은 줄에 두고 주요 호출 단위로 줄을 나눈다. 짧고 단순한 체인은 한 줄에 쓸 수 있다. 긴 메서드 선언과 생성자 호출은 파라미터나 인자 경계에서 줄을 나눈다. Stream API, AssertJ, Spring Security DSL에도 같은 기준을 적용하며 프로젝트 포맷터 설정을 우선한다.
+
+## DTO와 입력 검증
+
+- 불변 Request·Response DTO와 내부 데이터 객체는 `record`를 우선한다. 독립 계약을 표현하는 DTO는 별도 파일에 두고, 구현 내부에서만 쓰는 작은 보조 `record`는 중첩할 수 있다. 가변 상태나 사용하는 기술의 제약이 있으면 일반 클래스를 쓴다. API 입출력에는 Entity와 분리된 DTO를 기본으로 사용한다.
+- 단순한 변환에는 `from()` 등의 정적 팩토리를 사용한다. 복잡하거나 반복되는 변환은 Mapper로 분리하며, MapStruct는 반복 제거·유지보수 효과가 의존성 도입 비용을 정당화할 때 사용한다. `CursorResponse`처럼 여러 API가 동일한 계약을 공유할 때 `global/dto`에 공통 DTO를 둔다. 성공 응답의 공통 Wrapper는 API 계약에 필요한 경우에 사용한다.
+- 필수값·형식·길이·범위는 Request DTO에 Jakarta Bean Validation 제약을 선언하고 `@Valid`로 검증한다. Controller는 선언적 검증을 우선하고, 기본 제약으로 표현하기 어려운 규칙에 커스텀 어노테이션을 검토한다. 검증 실패를 공통 오류 계약으로 응답한다.
+- 비즈니스 규칙과 상태는 Service와 Entity에서 검증하고, `UNIQUE`, `NOT NULL`, `FK` 등 최종 무결성은 DB 제약으로 보장한다. 동시 요청에서 애플리케이션 사전 검증을 모두 통과해도 무결성이 유지되는지 확인한다. 제약·경합 검토에는 [Database](../../database/SKILL.md)를 적용한다.
+
+## Lombok과 객체 생성
+
+- 신규 Spring 프로젝트는 Lombok을 기본 도입하고 `@Getter`, `@RequiredArgsConstructor`, `@Slf4j`를 활용한다. 의존성은 `private final` 필드와 생성자로 주입한다. 필드 주입은 레거시 또는 프레임워크 제약이 있는 경우로 제한한다.
+- JPA Entity는 일반 클래스로 작성하고 `@NoArgsConstructor(access = AccessLevel.PROTECTED)`를 활용한다. `@Data`를 피하고 `@Setter`와 `@AllArgsConstructor`는 실제로 필요한 생성·변경 경로에 한정한다. 생성된 `equals`, `hashCode`, `toString`이 연관관계 순환 참조나 민감 정보 노출을 일으키지 않는지 확인한다.
+- Enum에서도 필드 할당만 하는 생성자는 Lombok을 사용할 수 있다. 검증이나 초기화가 필요하면 명시적 생성자를 작성한다. 객체 생성은 단순 생성자를 우선하고, 생성 의도나 초기화 규칙을 표현할 때 정적 팩토리를 쓴다. 복잡한 객체의 인자와 선택값을 더 명확하게 드러낼 때 Builder를 사용한다.
+- `@Configuration`의 여러 Bean이 공유하는 의존성은 생성자로 주입하고, 한 Bean에서만 쓰는 의존성은 `@Bean` 메서드의 파라미터 주입을 우선 검토한다. 같은 설정 클래스가 생성하는 Bean을 그 클래스의 생성자로 주입해 순환 의존성을 만들지 않는다.
+
+## 오류 처리와 로깅
+
+- 지속 개발하는 Spring 웹 애플리케이션은 `global/exception`에 HTTP 상태·서비스 오류 코드·기본 메시지를 가진 `ErrorCode` Enum, 이를 보유하는 `RuntimeException` 하위 타입 `BusinessException`, `record` 기반 `ErrorResponse`, `@RestControllerAdvice` 기반 `GlobalExceptionHandler`를 기본으로 둔다.
+- 예상 가능한 비즈니스 실패는 공통 `BusinessException` 처리로 응답하고 시스템 장애와 구분한다. 고유한 의미나 처리 방식이 있는 도메인 예외는 해당 도메인에 두고 필요하면 `BusinessException`을 상속한다. 공통 Enum의 규모가 커지고 코드의 소유·변경 경계가 뚜렷해지면 도메인별 분리를 검토한다. 외부에는 정의된 오류 응답만 보내고 내부 예외 메시지와 민감 정보는 보호한다.
+- Lombok `@Slf4j`와 파라미터 기반 로깅을 사용한다. 로그 메시지는 영어를 기본으로 하고 주요 비즈니스 이벤트, 운영 상태의 변화와 시스템 실패를 영향에 맞는 레벨로 기록한다. 원인 분석이 필요한 예외는 스택 트레이스와 필요한 식별자·실행 맥락을 남긴다. 같은 예외의 중복 기록, 민감 정보 노출과 기계적인 메서드 시작·종료 기록을 피한다. MDC, 요청 추적, 구조화된 로그는 운영 요구가 생길 때 도입한다.
+
+## Spring Security
+
+- Spring Security 설정은 `global/config/SecurityConfig.java`에서 관리하고 Servlet 스택에서는 `SecurityFilterChain` Bean과 Lambda DSL을 기본으로 사용한다. 인증·인가 인프라는 `global/security`에 배치하고 Filter·Handler·Principal 하위 패키지와 별도 설정은 실제 책임이 생길 때 나눈다. 로그인·로그아웃·토큰 갱신의 비즈니스 유스케이스는 해당 도메인에서 관리한다. 세션·JWT 등 인증 방식은 프로젝트에 맞게 선택한다.
+- 공개 API를 명시적으로 허용하고 나머지는 안전한 기본 접근 정책을 적용한다. CSRF 보호 변경은 자격 증명 전달 방식과 브라우저 요청 경계를 확인한 뒤 필요한 범위에서만 적용한다. CORS와 세션 정책은 실제 인증 방식과 연동 환경에 맞춘다.
+- URL 접근 정책과 Service 수준의 자원 권한·소유권을 각각 검증한다. Servlet 스택에서 메서드 수준 선언이 필요하면 `@EnableMethodSecurity`와 `@PreAuthorize`를 사용한다. WebFlux에서는 `SecurityWebFilterChain`을 사용하고 필요에 따라 `@EnableReactiveMethodSecurity`를 적용한다. 권한·세션·토큰과 허용·거부 검증에는 [Security](../../security/SKILL.md)를 적용한다.
+- 인증·인가 실패는 웹 스택과 인증 방식에 맞는 경로로 처리한다. Servlet 스택에서 실패 응답을 커스터마이징할 때는 `AuthenticationEntryPoint`와 `AccessDeniedHandler`를 표준 확장 지점으로 활용할 수 있다. WebFlux에서는 필요에 따라 리액티브 오류 처리 API를 활용한다. 응답을 조정할 때는 프로토콜이 요구하는 HTTP 상태 코드와 헤더를 보존하고, API 오류 응답 계약을 유지한다.
+
+## Entity와 Auditing
+
+- Entity는 자신의 상태와 불변 조건을 관리한다. `lock()`, `unlock()`, `changeName()`처럼 의미 있는 변경 메서드에 규칙을 둔다. Repository 조회나 외부 시스템 호출은 Service 등 호출 경계에서 수행한다. 복잡한 도메인 모델이나 DDD 구조는 도메인 요구가 정당화하는 범위에서 적용한다.
+- 연관관계는 실제 탐색 요구를 기준으로 두고 지연 로딩을 우선 검토한다. 양방향 탐색이 필요한 경우에 양방향 매핑을 둔다. `Cascade`와 `orphanRemoval`은 객체의 생명주기 관계에 맞춰 선택한다.
+- 생성·수정 시각의 공통 관리가 필요하면 `global/entity`에 `createdAt`을 갖는 `BaseEntity`와 필요에 따라 `updatedAt`을 추가한 `BaseUpdatableEntity extends BaseEntity`를 둔다. `@MappedSuperclass`와 Spring Data JPA Auditing을 사용하고, 시각은 `Instant`를 우선한다. `JpaAuditingConfig`에서 활성화하며 생성 시각은 이후 변경되지 않도록 한다. 벌크 업데이트와 직접 SQL은 Auditing 자동 적용을 전제로 하지 말고 필요한 시각 갱신을 쓰기 경로에서 명시한다.
+- ID는 Entity마다 선언하고 확립된 공통 식별자 전략이 있을 때 공통화를 허용한다. `UUID`, `Long` 등 ID 타입은 프로젝트 요구에 맞춰 선택한다. 삭제 시각, 낙관적 락 버전, 작성자 등은 실제 요구가 생길 때 도입한다.
+
+## Service와 트랜잭션
+
+- 구체 Service 클래스를 우선한다. 교체 가능한 구현이나 소비자와의 분리된 경계처럼 설계상 이점이 있을 때 인터페이스를 둔다. Service는 유스케이스, 객체 간 협력과 트랜잭션 경계를 맡기고 Entity 상태 변경은 도메인 메서드에 위임한다. 책임, 변경 이유, 의존성과 트랜잭션 경계를 기준으로 Service를 나눈다.
+- 조회 중심 JPA Service는 클래스에 `@Transactional(readOnly = true)`를 두고 변경 메서드에 `@Transactional`을 선언하는 방식을 활용한다. DB를 사용하지 않는 독립 흐름에는 별도 트랜잭션을 열지 않는다. 외부 API 호출은 DB 트랜잭션 밖에 두는 것을 우선하고, 트랜잭션 안에 둬야 한다면 일관성 요구와 실패 시 부수효과를 확인한다. 관리 상태 Entity의 변경은 변경 감지를 활용하고 이 경로에 불필요한 `save()`를 추가하지 않는다.
+
+## Repository와 조회
+
+- JPA 프로젝트의 데이터 접근은 Spring Data JPA를 활용한다. 단순 조회는 Query Method, 조회 조건·집계를 명시할 때는 JPQL을 우선한다. 복잡한 동적 조회에 QueryDSL 도입 효과가 있을 때 사용하고, DB 전용 기능이나 SQL 최적화가 필요하면 Native Query를 검토한다.
+- 복잡한 조회를 분리할 때는 `UserRepository`가 `UserRepositoryCustom`을 확장하고 `UserRepositoryCustomImpl`이 그 Fragment 인터페이스를 구현하는 Spring Data JPA Repository Fragment 구조를 사용한다.
+- 단건 부재를 표현할 때 `Optional`, 존재 여부에 `existsBy`, 개수에 `countBy`를 목적에 맞게 사용한다. 전체 건수가 필요한 경우 `Page`, 다음 페이지 여부가 필요한 경우 `Slice`, 정렬 키를 기준으로 이어 읽을 때는 Cursor 페이지네이션을 검토한다. Cursor는 고유한 보조 키 등으로 정렬을 결정적으로 만들고 페이지 경계에서 누락과 중복을 확인한다. 조회 성능은 실제 SQL과 실행 결과로 검증한다.
+
+## 테스트
+
+- JUnit을 사용하고 필요한 테스트 대역에는 Mockito, 단언에는 AssertJ를 활용한다. 테스트 클래스는 `대상클래스명Test`로 명명하고 여러 사례는 `@Nested`로 메서드·기능별 그룹을 구성한다. `@DisplayName`은 한국어, 메서드명은 상황과 기대 결과가 드러나는 영어로 작성한다. 본문은 Given-When-Then 흐름으로 읽히게 구성하고 AssertJ에도 코드 줄바꿈 관례를 적용한다.
+- Entity는 순수 JUnit, Service는 필요 시 Mockito로 검증한다. MVC Controller 계약은 MockMvc와 적절한 슬라이스 테스트, Repository와 실제 DB·Redis 연동은 필요 시 Testcontainers, 앱 전체의 조립·연동은 `@SpringBootTest`를 활용한다. 검증 대상에 필요한 Spring Context만 로드한다.
+- `@BeforeEach`와 Fixture는 실질적인 공통 초기화나 재사용이 있을 때 쓰고 테스트 간 변경 가능한 상태를 공유하지 않는다. 테스트의 판별력, 경계값, 실패 경로, 독립성은 [테스트 설계와 구현](../../../engineering/verification/references/test-design.md)을 적용한다.
+
+## 빌드와 CI
+
+- 신규 Spring 프로젝트의 빌드는 Gradle과 Groovy DSL을 기본으로 한다. Gradle Wrapper를 커밋하고 Java Toolchain을 사용한다. Spring Boot의 의존성 버전 관리를 우선하고 Java·Spring Boot 버전은 호환성과 요구사항에 맞게 정한다. 기존 Maven 프로젝트 등 확립된 빌드 도구의 전환은 별도 변경으로 다룬다.
+- 신규 프로젝트 초기 구축에서 CI와 기본 품질 환경을 마련한다. PR에는 빌드, 자동화 테스트, 코드 포맷 등 필수 검사를 실행하고, 실패 시 병합을 차단한다. 구축 절차는 [Project Bootstrap](../../../engineering/project-bootstrap/SKILL.md), 검사 배치와 강제는 [Quality Engineering](../../../engineering/quality-engineering/SKILL.md), CI 실행 환경은 [Infrastructure](../../infrastructure/SKILL.md)를 적용한다.
+- Spring 프로젝트의 기본 커버리지 도구로 JaCoCo를 도입하고 보고서를 생성한다. 커버리지는 검증 공백을 찾는 데 사용하고 판별력과 실제 검증 품질로 판단한다. 최소 커버리지 기준이나 Codecov는 프로젝트에서 명시적으로 필요할 때 도입한다.
+
+## 애플리케이션 설정
+
+- 기본 파일은 `application.yaml`로 두고 공통값과 Profile별 차이를 분리한다. `application-local.yaml`, `application-prod.yaml`, `application-test.yaml` 등은 실제 환경에 필요한 경우에 만들고 공통값을 중복하지 않는다. 활성 Profile은 실행 환경에서 지정하고 민감 정보는 환경 변수 또는 비밀 관리 시스템으로 주입한다. 주입 절차는 [Infrastructure의 환경 변수와 비밀값](../../infrastructure/SKILL.md#환경-변수와-비밀값)을 적용한다.
+- 관련 값은 `@ConfigurationProperties`로 묶고 필수값 누락은 검증을 통해 기동 시 실패시킨다. 단순한 단일 설정에는 프로젝트의 기존 바인딩 방식을 활용한다.
+- JPA 웹 애플리케이션은 Open Session In View 비활성화(`spring.jpa.open-in-view=false`)를 기본으로 하고 필요한 연관 데이터는 트랜잭션 경계 안에서 조회한다. 지속해서 바뀌는 관계형 DB 스키마에는 Flyway를 우선하며, Hibernate와 함께 쓰면 `spring.jpa.hibernate.ddl-auto=validate`를 기본으로 한다. 지속 개발·운영 환경에서는 `ddl-auto: update`를 피하고 테스트 DB와 운영 DB를 분리한다.
