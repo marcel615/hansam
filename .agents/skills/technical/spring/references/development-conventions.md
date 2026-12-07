@@ -11,7 +11,7 @@ Spring 프로젝트의 개발 관례다. 기존 프로젝트에서는 합의된 
 
 ## HTTP 응답과 DTO·입력 검증
 
-- REST Controller의 일반 HTTP 응답은 `ResponseEntity<T>`를 기본으로 하고, 본문이 없으면 `ResponseEntity<Void>`를 쓴다. 상태 코드와 필요한 헤더는 HTTP 계약에 맞춘다. 스트리밍과 뷰 렌더링 등은 웹 스택에 맞는 반환 방식을 사용한다.
+- REST Controller 클래스와 요청 처리 메서드는 `public`으로 선언하는 것을 기본으로 한다. 일반 HTTP 응답은 `ResponseEntity<T>`를 기본으로 하고, 본문이 없으면 `ResponseEntity<Void>`를 쓴다. 상태 코드와 필요한 헤더는 HTTP 계약에 맞춘다. 스트리밍과 뷰 렌더링 등은 웹 스택에 맞는 반환 방식을 사용한다. 공통 예외 처리기의 오류 응답은 [오류 처리와 로깅](#오류-처리와-로깅)을 따른다.
 - 불변 Request·Response DTO와 내부 데이터 객체는 `record`를 우선한다. 가변 상태나 사용하는 기술의 제약이 있으면 일반 클래스를 쓴다. API 입출력에는 Entity와 분리된 DTO를 기본으로 사용한다.
 - 단순한 변환에는 `from()` 등의 정적 팩토리를 사용한다. 복잡하거나 반복되는 변환은 Mapper로 분리하며, MapStruct는 반복 제거·유지보수 효과가 의존성 도입 비용을 정당화할 때 사용한다. `CursorResponse`처럼 여러 API가 동일한 계약을 공유할 때 `global/dto`에 공통 DTO를 둔다. 성공 응답의 공통 Wrapper는 API 계약에 필요한 경우에 사용한다.
 - 필수값·형식·길이·범위는 Request DTO에 Jakarta Bean Validation 제약을 선언하고 `@Valid`로 검증한다. Controller는 선언적 검증을 우선하고, 기본 제약으로 표현하기 어려운 규칙에 커스텀 어노테이션을 검토한다. 검증 실패의 응답은 [오류 처리와 로깅](#오류-처리와-로깅)의 공통 오류 계약을 따른다.
@@ -28,7 +28,9 @@ Spring 프로젝트의 개발 관례다. 기존 프로젝트에서는 합의된 
 ## 오류 처리와 로깅
 
 - 지속 개발하는 Spring 웹 애플리케이션은 첫 API부터 `@RestControllerAdvice` 기반 공통 예외 처리기를 둔다. `global/exception`에 `GlobalExceptionHandler`, `record` 기반 `ErrorResponse`, HTTP 상태·서비스 오류 코드·기본 메시지를 가진 `ErrorCode` Enum, 이를 보유하는 `RuntimeException` 하위 타입 `BusinessException`을 기본으로 구성한다. 공통 Enum의 규모가 커지고 소유·변경 경계가 뚜렷해지면 도메인별 분리를 검토한다.
-- 예상 가능한 비즈니스 실패는 `ErrorCode`를 담은 `BusinessException`으로 표현하고 시스템 장애와 구분한다. `@ExceptionHandler`에는 처리 대상 예외 클래스를 명시하는 방식을 기본으로 한다. 일반적인 `BusinessException`과 그 하위 타입은 `@ExceptionHandler(BusinessException.class)`로 선언한 하나의 공통 핸들러에서 처리하는 것을 기본으로 한다. 공통 예외 처리기의 일반 오류 응답은 `ResponseEntity<ErrorResponse>`를 기본으로 하며, `ErrorCode`에 정의된 HTTP 상태를 사용하고 본문에는 `ErrorResponse` 객체를 담는다. 별도 처리가 필요한 예외는 계약에 맞는 반환 방식을 사용하거나 별도 핸들러를 둘 수 있다.
+- 예상 가능한 비즈니스 실패는 `ErrorCode`를 담은 `BusinessException`으로 표현하고 시스템 장애와 구분한다. 일반적인 `BusinessException`과 그 하위 타입은 `@ExceptionHandler(BusinessException.class)`로 선언한 하나의 공통 핸들러에서 처리하는 것을 기본으로 한다. `@ExceptionHandler`에는 처리 대상 예외 클래스를 명시한다.
+- 공통 예외 처리기는 `ResponseEntityExceptionHandler`를 상속하지 않고 `public` `@RestControllerAdvice` 클래스에 `@ExceptionHandler` 메서드를 직접 선언하는 구성을 기본으로 한다. 메서드는 `public`으로 두고 `handleBusinessException()`처럼 처리 책임이 드러나는 이름을 쓴다. 일반 오류 응답은 메서드에서 `ErrorCode`에 정의된 HTTP 상태와 `ErrorResponse` 본문으로 `ResponseEntity<ErrorResponse>`를 직접 구성해 반환한다. 별도 처리가 필요한 예외는 계약에 맞는 반환 방식을 사용하거나 별도 핸들러를 둘 수 있다. 프레임워크 예외를 일괄 변환하는 등 설계상 이점이 있으면 `ResponseEntityExceptionHandler` 상속이나 응답 조립·공통 처리 메서드 추출을 사용할 수 있다. 상속하면 오버라이드한 훅은 상위 시그니처와 가시성을 따르고, 직접 선언한 메서드 이름은 `handleException`·`handleExceptionInternal` 같은 상위 훅과 겹치지 않게 한다.
+- 공통 예외 처리기를 구성·변경할 때 프레임워크 MVC 예외(바인딩·본문 오류, 404, 405, 415 등)는 오류 계약이 달리 정하지 않는 한 HTTP 상태와 `Allow`·`Accept` 같은 필요한 헤더를 보존하며 공통 오류 응답으로 변환한다. 예상하지 못한 예외를 받는 일반 핸들러가 프레임워크 예외나 [Spring Security](#spring-security)의 인증·인가 예외를 500 응답으로 바꾸지 않게 한다. 이 동작은 요청 단위 테스트로 상태·헤더·본문을 확인한다.
 - 고유한 의미나 처리 방식이 있는 예외는 해당 도메인에 두고, 공통 처리가 필요하면 `BusinessException`을 상속한다. Controller, 공통 예외 처리기 또는 다른 Service에서 참조하는 도메인 예외는 코드 배치 기준에 따라 필요한 공개 범위를 가진 독립적인 최상위 클래스로 둔다. 구현 내부에서만 쓰는 예외는 중첩할 수 있다.
 - 일반 오류와 입력 검증 오류는 동일한 공통 오류 응답 구조(`ErrorResponse`)를 사용한다. 필드별 검증 오류 등 추가 정보는 이 구조의 선택 필드로 표현한다. 별도 응답 형식은 외부 계약이나 프로토콜이 요구할 때 사용한다. HTTP 상태와 헤더는 오류 계약에 맞추고, 내부 예외 메시지와 민감 정보는 외부에 노출하지 않는다. 기존 앱에서 오류 처리를 공통화할 때는 현재 응답 계약을 보존한다. 계약을 변경할 때는 소비자 영향과 호환성을 확인하고, 영향을 받는 소비자의 실제 연동 경로에서 검증한다.
 - 파라미터 기반 로깅을 사용하고 Lombok을 사용하면 `@Slf4j`를 활용한다. 로그 메시지는 영어를 기본으로 하고 주요 비즈니스 이벤트, 운영 상태의 변화와 시스템 실패를 영향에 맞는 레벨로 기록한다. 원인 분석이 필요한 예외는 스택 트레이스와 필요한 식별자·실행 맥락을 남긴다. 같은 예외의 중복 기록, 민감 정보 노출과 기계적인 메서드 시작·종료 기록을 피한다. MDC, 요청 추적, 구조화된 로그는 운영 요구가 생길 때 도입한다.
