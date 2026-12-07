@@ -15,7 +15,7 @@ Hansam은 Codex와 Claude Code에서 요구사항 분석, 설계, 구현, 디버
 | `.agents/skills/` | Codex와 Claude Code가 읽는 저장소 Skill |
 | `.codex/agents/` | Codex 프로젝트 에이전트 정의 |
 | `.claude-plugin/` | Claude Code가 `.agents/skills/`를 `hansam:*` Skill로 읽는 매니페스트와 서브 에이전트 정의 |
-| `config/` | 로컬 프로젝트 등록 예시 |
+| `projects.example.yaml` | 로컬 프로젝트 등록과 에이전트 설정 예시 |
 | `docs/` | 프로젝트 연결과 운영 절차 |
 | `templates/` | 프로젝트 설정과 작업·명세 양식 |
 | `tools/verification/` | [공통 검증 CLI](docs/verification-tools.md)의 저장소 전용 의존성 |

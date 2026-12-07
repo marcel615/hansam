@@ -15,7 +15,7 @@
 
 ## 에이전트 선택
 
-호출 기준에 해당하면 사용자가 지정한 공급자를 우선한다. 지정이 없으면 등록이나 별칭 조회가 필요 없는 작업에서도 [공통 YAML 파서](project-connection.md#yaml-설정-읽기)로 로컬 설정을 읽는다. `config/projects.local.yaml`을 우선하고, 없으면 루트의 `projects.local.yaml`을 사용한다. 파일, 최상위 `agents` 키 또는 해당 역할 키가 없으면 `native`를 사용한다. 명시적으로 넣은 `agents`는 매핑이어야 하며 키는 `investigator`와 `reviewer`, 값은 아래 네 문자열을 사용한다. 파싱 오류나 유효하지 않은 해당 설정은 사용자에게 알리고 해당 역할의 설정 기반 선택을 보류한다.
+호출 기준에 해당하면 사용자가 지정한 공급자를 우선한다. 지정이 없으면 등록이나 별칭 조회가 필요 없는 작업에서도 [공통 YAML 파서](project-connection.md#yaml-설정-읽기)로 Hansam 루트의 `projects.local.yaml`을 읽는다. 파일, 최상위 `agents` 키 또는 해당 역할 키가 없으면 `native`를 사용한다. 명시적으로 넣은 `agents`는 매핑이어야 하며 키는 `investigator`와 `reviewer`, 값은 아래 네 문자열을 사용한다. 파싱 오류나 유효하지 않은 해당 설정은 사용자에게 알리고 해당 역할의 설정 기반 선택을 보류한다.
 
 | 값 | 실행 |
 | --- | --- |
@@ -34,7 +34,6 @@
 - `investigator`와 `reviewer`는 부모가 사용할 수 있는 [Engineering·Technical Skill](../.agents/skills/README.md)에서 필요한 항목을 선택한다. 탐색 목록에 경로가 드러나지 않으면 Main이 해당 `SKILL.md` 경로를 전달한다.
 - 서브 에이전트는 파일과 외부 상태를 읽기 전용으로 다루고 추가 위임을 하지 않는다. 이를 환경이 어디까지 강제하는지는 아래 실행 환경별 권한을 따른다.
 - Main은 반환된 파일·줄·자료와 증거를 직접 대조하고, 상충하거나 미검증인 결과를 확인한 뒤 최종 판단과 검증에 반영한다.
-- 위임 경로에서 요구되는 읽기 전용 권한을 확보할 수 없으면 호출 실패 규칙을 적용한다.
 
 ## 실행 환경별 설정과 권한
 
@@ -44,19 +43,19 @@
 
 - 정의는 `.codex/agents/*.toml`이다. `[features]`가 앱·플러그인과 권한 요청 기능을 끈다.
 - 위임 시 부모 턴의 활성 샌드박스와 승인 정책을 상속한다. `/permissions` 또는 앱의 권한 모드로 바꾼 런타임 권한도 적용된다. 역할 TOML의 `sandbox_mode`는 별도 쓰기 제한을 강제할 수 없다.
-- 호출 전에 Main의 활성 샌드박스가 읽기 전용이고 권한 확대가 차단됐는지 확인한다. MCP 연결도 상속되므로 연결 계정과 서버 정책이 읽기만 허용해야 한다. `agents.max_depth`는 Main이 부른 서브 에이전트에서 추가 위임을 차단하는 깊이 `1`을 사용한다. 필요한 제한을 확보할 수 없으면 호출 불가로 처리한다.
+- 개발 사이클과 교차 호출 실패 후 네이티브 대체에도 Main의 기존 권한 모드를 적용한다. 설정된 MCP 연결도 상속되며 접근 범위는 연결 계정과 서버 정책에 따른다. Main은 읽기 전용 작업 범위와 권한 확대·추가 위임 금지를 전달한다.
 
 [Codex 서브 에이전트 공식 문서](https://learn.chatgpt.com/docs/agent-configuration/subagents)
 
 ### Claude Code 네이티브
 
 - 정의는 `.claude-plugin/agents/*.md`이고 플러그인(`.claude-plugin/plugin.json`)이 `hansam:investigator`와 `hansam:reviewer`로 등록한다. Agent 도구의 `subagent_type`이나 `@agent-hansam:reviewer` 멘션을 사용한다.
-- 역할의 도구 허용 목록에서 파일 편집, Bash, MCP, 추가 위임 도구를 제외한다. 플러그인 에이전트에서 무시되는 `permissionMode`, `hooks`, `mcpServers`에 권한을 의존하지 않는다.
+- 역할의 도구 허용 목록에는 읽기 전용 Git 조회와 로그 조사에 쓰는 Bash가 포함되며 파일 편집, MCP, 추가 위임 도구는 제외한다. Bash의 읽기 전용 사용은 역할 지침과 세션의 권한·승인 설정에 따른다. 플러그인 에이전트에서 무시되는 `permissionMode`, `hooks`, `mcpServers`에 권한을 의존하지 않는다.
 - 서브 에이전트도 `AGENTS.md`를 읽고 Skill 도구로 Engineering·Technical Skill을 직접 호출한다.
 
 ### 다른 AI의 CLI
 
-Hansam 루트에서 새 세션으로 실행한다. `$role`은 `investigator` 또는 `reviewer`이고, `$prompt`에는 위임 내용과 `AGENTS.md`, `docs/agent-roles/$role.md`를 먼저 읽고 적용하라는 지시를 넣는다. 대상 저장소는 절대 경로로 전달한다. 세션에 글쓰기·외부 상태 변경·추가 위임을 금지하고, 실행이나 Git 조회가 도구 제한에 걸리면 Main이 필요한 읽기 증거를 제공한다.
+Hansam 루트에서 읽기 전용 권한을 적용한 새 세션으로 실행한다. `$role`은 `investigator` 또는 `reviewer`이고, `$prompt`에는 위임 내용과 `AGENTS.md`, `docs/agent-roles/$role.md`를 먼저 읽고 적용하라는 지시를 넣는다. 대상 저장소는 절대 경로로 전달한다. 세션에 글쓰기·외부 상태 변경·추가 위임을 금지하고, 실행이나 Git 조회가 도구 제한에 걸리면 Main이 필요한 읽기 증거를 제공한다.
 
 **Codex → Claude Code**
 
@@ -67,7 +66,7 @@ $prompt | claude -p --plugin-dir . --agent "hansam:$role" `
     --no-session-persistence --verbose --output-format stream-json
 ```
 
-대상 저장소가 별도 경로라면 `--add-dir`에 그 절대 경로를 추가한다. 도구 허용 목록과 MCP 제한을 지원하는 버전을 사용하고 신뢰된 Hansam 플러그인만 로드한다. `system.init`에서 역할 등록, 도구 허용 목록, MCP 연결이 비어 있는지 확인한다. 관리 정책 등으로 제한을 확보할 수 없으면 호출을 중단한다. 종료 코드와 `result` 이벤트의 `is_error`, `result`를 확인한다.
+대상 저장소가 별도 경로라면 `--add-dir`에 그 절대 경로를 추가한다. 도구 허용 목록과 MCP 제한을 지원하는 버전을 사용하고 신뢰된 Hansam 플러그인만 로드한다. `--tools`는 교차 CLI 세션의 도구를 제한한다. `system.init`에서 역할 등록, 허용 도구만 노출되는지, MCP 연결이 비어 있는지 확인한다. 관리 정책 등으로 제한을 확보할 수 없으면 호출을 중단한다. 종료 코드와 `result` 이벤트의 `is_error`, `result`를 확인한다.
 
 **Claude Code → Codex**
 
