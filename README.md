@@ -22,7 +22,9 @@ Hansam은 Codex와 Claude Code에서 요구사항 분석, 설계, 구현, 디버
 
 ## Claude Code에서 사용
 
-지침은 `AGENTS.md`를 자동으로 읽으므로 `CLAUDE.md`를 만들지 않습니다. Skill은 `.agents/skills/` 원본을 그대로 읽어 `hansam:<skill>` 이름으로 등록되며, `investigator`와 `reviewer`는 `hansam:investigator`·`hansam:reviewer` 서브 에이전트로 등록되며 역할 지침은 [공통 문서](docs/agent-roles/investigator.md)를 Codex와 함께 씁니다.
+공통 지침은 `AGENTS.md`에서 관리합니다. Claude Code 2.1.277 이상에서 내장 AGENTS.md 플러그인이 활성화되어 있으면, 기본 `Project instructions` 설정은 작업 디렉터리와 상위 디렉터리에 `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`가 없을 때 `AGENTS.md`를 읽습니다. Hansam 루트에서 새 세션을 열고 `/context all`의 **Memory files**에서 로드된 Hansam `AGENTS.md`를 확인합니다. 다른 프로젝트 지침도 함께 쓰려면 `/config`에서 `claude-md-and-agents-md`를 선택할 수 있습니다. `AGENTS.md`를 직접 읽을 수 없는 환경에서는 Hansam 루트의 `CLAUDE.md`에 `@AGENTS.md`를 넣어 같은 원본을 불러옵니다. [Claude Code 지침 로딩](https://code.claude.com/docs/en/memory#agentsmd)
+
+Skill은 `.agents/skills/`의 원본을 `hansam:<skill>` 이름으로 등록합니다. `hansam:investigator`와 `hansam:reviewer`는 Codex와 [공통 역할 문서](docs/agent-roles/investigator.md)를 사용합니다.
 
 Jira·Confluence·GitHub 연결은 [실행 환경별 연결](docs/project-connection.md#실행-환경별-연결)을 따릅니다.
 
