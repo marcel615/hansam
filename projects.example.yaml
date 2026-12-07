@@ -1,8 +1,19 @@
 # 실제 값은 Hansam 루트의 projects.local.yaml에 등록한다.
-# Agent provider options: native, codex, claude, auto
+# provider (매핑에서 필수) — 역할을 실행할 공급자. native, codex, claude, auto 중 하나를 지정한다.
+# 역할에는 공급자 문자열만 지정할 수도 있다. agents 또는 해당 역할을 생략하면 native를 사용한다.
+# model (선택) — 공백 없는 공식 모델 ID 또는 CLI가 지원하는 별칭(Claude의 sonnet, opus 등).
+# effort (선택) — 해당 모델이 지원하는 추론 강도. 예를 들어 high를 지정한다.
+# model과 effort는 지정한 codex 또는 claude의 교차 CLI 호출에만 적용한다.
+# 각 값을 생략하면 기존 격리 상태에서 해당 CLI가 기본값을 결정한다.
+# Codex 모델 ID — https://learn.chatgpt.com/docs/models?surface=cli#choose-a-model
+# Claude 모델 ID — https://platform.claude.com/docs/en/models/overview
+# Claude CLI 별칭 — https://code.claude.com/docs/en/model-config#model-aliases
 agents:
   investigator: native
-  reviewer: claude
+  reviewer:
+    provider: claude
+    model: claude-sonnet-5-5
+    effort: high
 
 projects:
   - name: Example Project

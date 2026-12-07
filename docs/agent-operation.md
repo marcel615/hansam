@@ -15,7 +15,15 @@
 
 ## 에이전트 선택
 
-호출 기준에 해당하면 사용자가 지정한 공급자를 우선한다. 지정이 없으면 등록이나 별칭 조회가 필요 없는 작업에서도 [공통 YAML 파서](project-connection.md#yaml-설정-읽기)로 Hansam 루트의 `projects.local.yaml`을 읽는다. 파일, 최상위 `agents` 키 또는 해당 역할 키가 없으면 `native`를 사용한다. 명시적으로 넣은 `agents`는 매핑이어야 하며 키는 `investigator`와 `reviewer`, 값은 아래 네 문자열을 사용한다. 파싱 오류나 유효하지 않은 해당 설정은 사용자에게 알리고 해당 역할의 설정 기반 선택을 보류한다.
+위임이 필요하면 프로젝트 등록이나 별칭 조회 여부와 관계없이 Hansam 루트에서 아래 명령으로 `$role`의 설정을 읽고 검증한다. 스크립트는 `projects.local.yaml`에서 `agents`를 읽고, 파일이나 해당 설정이 없으면 `native`를 반환한다. [공통 YAML 파서](project-connection.md#yaml-설정-읽기)
+
+```powershell
+$agentConfig = & ./tools/agents/read-agent-config.ps1 -Role $role
+```
+
+`agents.investigator`와 `agents.reviewer`는 기존 공급자 문자열 또는 매핑을 지원한다. 매핑의 `provider`는 필수이며 `model`과 `effort`는 선택이다. `model`에는 공백 없는 CLI 모델 ID 또는 별칭을 적는다. 두 선택 값은 `codex` 또는 `claude` 매핑에서만 지정할 수 있고, 같은 공급자의 교차 CLI 실행에 적용한다. [등록 예시](../projects.example.yaml)
+
+사용자가 지정한 공급자를 우선하고, 지정이 없으면 `$agentConfig.provider`를 사용한다. 설정을 읽는 중 오류가 나면 사용자에게 알리고 설정 기반 선택을 보류한다. 사용자가 공급자를 명시했다면 `$agentConfig = @{}`로 진행한다. 네이티브 호출은 기존 역할 정의와 부모 세션 설정을 사용한다.
 
 | 값 | 실행 |
 | --- | --- |
@@ -59,13 +67,22 @@ Hansam 루트에서 읽기 전용 권한을 적용한 새 세션으로 실행한
 
 실제 작업을 넘기기 전에 CLI 버전·인증, 사용할 권한 옵션, 적용되는 설정과 MCP 제한을 확인한다. 경우에 맞는 CLI 도움말·설정 조회·샌드박스 검사로 확인한다. 제한을 확인할 수 없으면 작업을 전달하지 않고 [호출 실패 규칙](#에이전트-선택)을 적용한다.
 
+`$agentConfig`에 지정된 값만 아래 실행 인자에 추가한다. 생략된 값은 기존 격리 옵션을 적용한 CLI가 결정한다. PowerShell 7.3 이상에서 Standard 또는 Windows 네이티브 인자 전달 모드를 사용한다.
+
 **Codex → Claude Code**
 
 실행 전에 신뢰된 Hansam 플러그인의 역할 등록과 도구 목록을 확인하고 CLI가 아래 옵션을 지원하는지 확인한다. `--tools`로 기본 도구를 한정하고, `dontAsk`로 권한 요청을 막으며, `--disallowedTools 'mcp__*'`로 MCP 도구를 제외한다. `--setting-sources ''`는 사용자·프로젝트·로컬 설정을 제외하며 관리 설정은 별도로 확인한다. `--strict-mcp-config`는 일반 MCP 등록을 건너뛴다. 관리 정책의 `managed-mcp.json`은 이 옵션과 충돌하며, `managedMcpServers` 등 별도 주입 경로도 확인한다. 적용 설정을 확인하는 데 `claude mcp list`를 참고할 수 있다. 이 명령은 일반 환경의 등록을 보여 주고 연결 상태를 조회할 수 있으므로, 교차 세션의 도구 제한을 증명하는 용도로 사용하지 않는다. [Claude Code 권한 설정](https://code.claude.com/docs/en/permissions#tool-name-wildcards) · [관리형 MCP](https://code.claude.com/docs/en/managed-mcp)
 
+Claude Code에는 `--model`과 `--effort`로 전달한다. `effort`에는 `low`, `medium`, `high`, `xhigh`, `max`를 지정할 수 있으며 모델별 지원 범위는 CLI가 적용한다. [Claude Code CLI 옵션](https://code.claude.com/docs/en/cli-reference)
+
 ```powershell
+$modelArgs = @()
+if ($agentConfig.provider -ceq 'claude') {
+    if ($agentConfig.model) { $modelArgs += "--model=$($agentConfig.model)" }
+    if ($agentConfig.effort) { $modelArgs += "--effort=$($agentConfig.effort)" }
+}
 $tools = if ($role -eq 'investigator') { 'Read,Grep,Glob,Skill,WebFetch,WebSearch' } else { 'Read,Grep,Glob,Skill' }
-$prompt | claude -p --plugin-dir . --agent "hansam:$role" `
+$prompt | claude -p --plugin-dir . --agent "hansam:$role" @modelArgs `
     --tools $tools --disallowedTools 'mcp__*' --setting-sources '' --strict-mcp-config --permission-mode dontAsk `
     --no-session-persistence --verbose --output-format stream-json
 ```
@@ -76,7 +93,7 @@ $prompt | claude -p --plugin-dir . --agent "hansam:$role" `
 
 실행 전에 읽기 전용 샌드박스, 권한 요청 차단, 도구 비활성화 옵션을 확인한다. 새 Windows 환경에서 샌드박스 확인이 필요하면 `codex sandbox --include-managed-config --permission-profile :read-only -- cmd.exe /d /c type AGENTS.md`처럼 모델을 호출하지 않는 읽기 검사를 사용한다. MXC가 필요한 환경에서는 검사와 실제 실행 모두 `-c 'windows.sandbox="mxc"'`를 적용한다.
 
-`mcp list`에 실제 실행과 같은 기능 제한과 서버별 비활성화 옵션을 전달한다. 이 조회는 `exec --ignore-user-config`의 설정 범위를 재현하지 않으므로 보수적인 검사로 사용한다. 활성 항목은 출처를 확인해 필요하면 아래와 같이 명시적으로 비활성화하고 다시 조회한다. 프로젝트·관리 설정과 실행 환경이 별도로 주입하는 연결이나 외부 변경 도구도 확인한다.
+`mcp list`에 실제 실행과 같은 기능 제한과 서버별 비활성화 옵션을 전달한다. 이 조회에는 사용자 설정이 포함되지만 `exec --ignore-user-config`에서는 제외된다. 사용자 설정에만 있는 서버에 `enabled=false`만 지정하면 실제 실행에서 전송 방식이 빠져 `invalid transport`가 발생한다. 활성 서버의 ID와 전송 방식을 확인한 뒤 아래에서 해당하는 비활성화 옵션을 추가하고 다시 조회한다. 예시의 `command`와 `url`은 비활성 항목의 전송 방식 검증에 쓰는 값이다. 프로젝트·관리 설정과 실행 환경이 별도로 주입하는 연결이나 외부 변경 도구도 확인한다.
 
 ```powershell
 $codexOptions = @(
@@ -84,8 +101,9 @@ $codexOptions = @(
     '--disable', 'apps', '--disable', 'plugins', '--disable', 'hooks',
     '--disable', 'request_permissions_tool', '--disable', 'multi_agent', '--disable', 'multi_agent_v2'
 )
-# 필요하면 실제 서버 ID로 교체한다.
-# $codexOptions += '-c', 'mcp_servers.<id>.enabled=false'
+# <id>를 실제 서버 ID로 바꾸고 해당 전송 방식의 줄을 사용한다.
+# $codexOptions += '-c', 'mcp_servers.<id>={enabled=false,command="cmd.exe",args=["/d","/c","exit","1"]}'  # stdio
+# $codexOptions += '-c', 'mcp_servers.<id>={enabled=false,url="http://127.0.0.1:1"}'  # streamable HTTP
 # $codexOptions += '-c', 'windows.sandbox="mxc"'
 $mcpJson = codex @codexOptions mcp list --json
 if ($LASTEXITCODE -ne 0 -or -not $mcpJson) { throw 'Codex MCP 조회 실패' }
@@ -93,10 +111,15 @@ $mcpServers = $mcpJson -join "`n" | ConvertFrom-Json -ErrorAction Stop
 if ($mcpServers | Where-Object enabled) { throw 'Codex에 활성 MCP 서버가 있음' }
 ```
 
-권한과 연결 제한을 모두 확인한 뒤 같은 옵션으로 실행한다.
+권한과 연결 제한을 모두 확인한 뒤 같은 옵션으로 실행한다. `model`과 `effort`는 각각 `--model`과 `-c model_reasoning_effort`로 전달한다. 지원하는 추론 강도는 Codex가 검증한다. [Codex 일회성 설정](https://learn.chatgpt.com/docs/developer-settings#change-settings-for-one-run)
 
 ```powershell
-$prompt | codex exec @codexOptions --ignore-user-config --ignore-rules --ephemeral --strict-config `
+$modelArgs = @()
+if ($agentConfig.provider -ceq 'codex') {
+    if ($agentConfig.model) { $modelArgs += "--model=$($agentConfig.model)" }
+    if ($agentConfig.effort) { $modelArgs += '-c', ('model_reasoning_effort="{0}"' -f $agentConfig.effort) }
+}
+$prompt | codex exec @codexOptions @modelArgs --ignore-user-config --ignore-rules --ephemeral --strict-config `
     --sandbox read-only --json -
 ```
 
