@@ -93,7 +93,7 @@ $prompt | claude -p --plugin-dir . --agent "hansam:$role" @modelArgs `
 
 실행 전에 읽기 전용 샌드박스, 권한 요청 차단, 도구 비활성화 옵션을 확인한다. 새 Windows 환경에서 샌드박스 확인이 필요하면 `codex sandbox --include-managed-config --permission-profile :read-only -- cmd.exe /d /c type AGENTS.md`처럼 모델을 호출하지 않는 읽기 검사를 사용한다. MXC가 필요한 환경에서는 검사와 실제 실행 모두 `-c 'windows.sandbox="mxc"'`를 적용한다.
 
-`mcp list`에 실제 실행과 같은 기능 제한과 서버별 비활성화 옵션을 전달한다. 이 조회는 `exec --ignore-user-config`의 설정 범위를 재현하지 않으므로 보수적인 검사로 사용한다. 활성 항목은 출처를 확인해 필요하면 아래와 같이 명시적으로 비활성화하고 다시 조회한다. 프로젝트·관리 설정과 실행 환경이 별도로 주입하는 연결이나 외부 변경 도구도 확인한다.
+`mcp list`에 실제 실행과 같은 기능 제한과 서버별 비활성화 옵션을 전달한다. 이 조회에는 사용자 설정이 포함되지만 `exec --ignore-user-config`에서는 제외된다. 사용자 설정에만 있는 서버에 `enabled=false`만 지정하면 실제 실행에서 전송 방식이 빠져 `invalid transport`가 발생한다. 활성 서버의 ID와 전송 방식을 확인한 뒤 아래에서 해당하는 비활성화 옵션을 추가하고 다시 조회한다. 예시의 `command`와 `url`은 비활성 항목의 전송 방식 검증에 쓰는 값이다. 프로젝트·관리 설정과 실행 환경이 별도로 주입하는 연결이나 외부 변경 도구도 확인한다.
 
 ```powershell
 $codexOptions = @(
@@ -101,8 +101,9 @@ $codexOptions = @(
     '--disable', 'apps', '--disable', 'plugins', '--disable', 'hooks',
     '--disable', 'request_permissions_tool', '--disable', 'multi_agent', '--disable', 'multi_agent_v2'
 )
-# 필요하면 실제 서버 ID로 교체한다.
-# $codexOptions += '-c', 'mcp_servers.<id>.enabled=false'
+# <id>를 실제 서버 ID로 바꾸고 해당 전송 방식의 줄을 사용한다.
+# $codexOptions += '-c', 'mcp_servers.<id>={enabled=false,command="cmd.exe",args=["/d","/c","exit","1"]}'  # stdio
+# $codexOptions += '-c', 'mcp_servers.<id>={enabled=false,url="http://127.0.0.1:1"}'  # streamable HTTP
 # $codexOptions += '-c', 'windows.sandbox="mxc"'
 $mcpJson = codex @codexOptions mcp list --json
 if ($LASTEXITCODE -ne 0 -or -not $mcpJson) { throw 'Codex MCP 조회 실패' }
