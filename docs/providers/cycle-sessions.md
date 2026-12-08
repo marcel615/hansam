@@ -52,15 +52,23 @@ codex -c windows.sandbox=mxc sandbox --include-managed-config --permission-profi
 ```powershell
 $roundSession = [guid]::NewGuid().ToString()
 $roundPrompt = "이 Claude Code 회차의 실제 세션 ID는 $roundSession 입니다. claim의 세션 ID로 이 값을 사용하세요.`n`n$($dispatch.prompt)"
+$env:BASH_DEFAULT_TIMEOUT_MS = '900000'
 $roundPrompt | claude -p --session-id $roundSession --output-format stream-json --verbose
 ```
 
 - 설치 범위와 [Hansam 지침 로딩 조건](../../README.md#claude-code에서-사용)을 확인한다. Hansam 플러그인이 현재 범위에 설치돼 있지 않으면 `--plugin-dir <hansamRoot>`를 추가한다. 승인된 대상 경로가 `hansamRoot` 밖이면 해당 경로에 한해 `--add-dir`를 사용한다. 대상 프로젝트의 `AGENTS.md`는 [작업 대상 확인](../project-connection.md#작업-대상)에 따라 직접 읽는다.
 - 프롬프트와 `--session-id`에 전달한 UUID가 `system/init` 이벤트의 `session_id`와 일치하는지 확인한다. 회차 세션은 전달받은 UUID로 `claim`한다.
-- 마지막 `result` 이벤트(`is_error`)와 프로세스 종료를 확인한다. 이 신호만으로 회차 완료나 종료를 확정하지 않고 상태 CLI의 `status`로 판정한다.
+- 프로세스 종료를 기다린다. Claude Code 2.1.334에서 첫 `result` 이벤트 뒤에도 백그라운드 명령이 끝나면 같은 프로세스가 작업을 재개했으므로 `result`는 종료 신호가 아니다. 종료 후 마지막 `result`(`is_error`)와 상태 CLI의 `status`로 판정하며 회차 완료는 `status`로만 확정한다. 출력 전체를 읽지 않고 `system/init`과 마지막 `result`만 확인한다.
+- 회차의 CI 대기는 `gh pr checks <PR> --watch`를 백그라운드 명령으로 실행하고 완료 알림 뒤 같은 head SHA에서 이어간다. 직접 폴링 루프와 포그라운드 장시간 대기는 쓰지 않는다. 같은 버전에서 백그라운드 명령의 기본 제한은 10분이었고, 그보다 긴 대기는 위 `BASH_DEFAULT_TIMEOUT_MS`(15분)로 확보했다. 이 값은 해당 회차 프로세스에만 적용되고 회차 세션의 다른 Bash 명령 기본 제한도 함께 늘리므로 멈춘 명령은 그만큼 늦게 실패한다. 알림 뒤 필수 검사 결과를 재조회해 통과·실패를 판정하고, 한도 안에 끝나지 않으면 [중단과 재개](../workflows/development-cycle.md#중단과-재개)로 대기를 저장한다.
 - 헤드리스 실행은 승인 프롬프트를 띄우지 않는다. 사전에 승인된 권한 밖의 쓰기나 도구는 `result`의 `permission_denials`로 거부된다. Windows에서 상태 CLI 허용 규칙은 따옴표 없는 슬래시(`/`) 경로의 명령(`Bash(node <cycle-state.mjs 경로> *)`)과 일치해야 하며, 역슬래시나 따옴표를 쓴 명령은 규칙과 맞지 않아 거부된다. 필요한 승인을 사용할 수 없으면 권한을 넓히지 않고 상태를 저장한 뒤 대기한다.
 - 사람이 직접 검토하거나 대기가 해소된 회차는 같은 세션 ID로 `claude --resume <session-id>`를 열어 재개한다. 이미 자신에게 인계된 실행은 같은 ID로 `cycle-state.mjs resume`을 사용하며, 남은 잠금은 기존 복구 절차를 따른다.
-- Claude Desktop에서 세션 시작 도구를 사용할 수 있으면 반환된 실제 세션 ID로 같은 절차를 적용한다.
+
+### Claude Desktop
+
+Desktop 세션은 사이클 관리와 회차 간 인계만 맡고, 1회를 포함한 모든 회차를 위 절차의 독립 `claude -p`로 실행한다. 현재 세션이나 `start_session` 세션에서 회차를 실행하지 않는다. 인계 프롬프트를 받은 회차 세션은 환경과 관계없이 직접 실행한다. 일반 개발·기획·설계·리뷰 요청은 현재 세션에서 수행한다.
+
+- 현재 세션이 Claude Desktop인지는 실행 환경 정보(예: `CLAUDE_CODE_ENTRYPOINT=claude-desktop`)로 확인한다. 셸 도구가 `claude -p` 실행을 거절하거나 승인을 받을 수 없으면 권한을 넓히거나 다른 세션 도구로 대체하지 않고 대기 상태를 저장한다.
+- 위 실행 명령을 셸 도구의 백그라운드로 시작하고 종료 알림을 기다린다. 알림 뒤 `status`를 조회해 다음 회차를 인계하거나 결과를 보고한다.
 
 ## 다른 실행 환경
 

@@ -251,8 +251,8 @@ function dispatch(paths, token, request) {
   const lock = assertOwner(paths, token);
   const state = readState(paths);
   if (!state || state.runId !== lock.runId || state.stage === 'complete'
-      || state.requested < 2 || state.completed >= state.requested) {
-    fail('Dispatch requires an unfinished multi-round cycle');
+      || state.completed >= state.requested) {
+    fail('Dispatch requires an unfinished cycle');
   }
   if (!isText(request.evidence)) fail('Dispatch requires verified user request evidence');
   if (state.roundDispatch?.claimedBy === lock.sessionId) {

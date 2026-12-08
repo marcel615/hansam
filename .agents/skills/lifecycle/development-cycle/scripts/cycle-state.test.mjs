@@ -130,12 +130,19 @@ test('interruption preserves pending work when a recovered round is reissued', (
   assert.deepEqual(retry.state.pendingOperation, pendingOperation);
 });
 
-test('a single round uses the original lifecycle', (t) => {
+test('a single round runs directly or through one handoff', (t) => {
   const { primary } = fixture(t);
   const { lock } = ok(primary, ['start', 'one'], cycle('single'));
-  rejected(primary, ['dispatch', lock.token], /multi-round/, request);
   ok(primary, ['save', lock.token], { completed: 1, stage: 'complete' });
   ok(primary, ['release', lock.token]);
+
+  const { lock: managerLock } = ok(primary, ['start', 'manager'], cycle('delegated'));
+  const { roundDispatch } = ok(primary, ['dispatch', managerLock.token], request);
+  ok(primary, ['release', managerLock.token]);
+  const worker = ok(primary, ['claim', 'round', 'delegated', roundDispatch.id]);
+  ok(primary, ['save', worker.lock.token], { completed: 1, stage: 'complete' });
+  ok(primary, ['release', worker.lock.token]);
+  assert.equal(ok(primary, ['status']).state.stage, 'complete');
 });
 
 async function compete(worktree, args) {
