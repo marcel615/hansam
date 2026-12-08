@@ -15,7 +15,7 @@
 
 ## 에이전트 선택
 
-위임이 필요하면 프로젝트 등록이나 별칭 조회 여부와 관계없이 Hansam 루트에서 아래 명령으로 `$role`의 설정을 읽고 검증한다. Node.js 스크립트가 [공통 YAML 파서](project-connection.md#yaml-설정-읽기)로 `projects.local.yaml`에서 `agents`를 읽고, 파일이나 해당 설정이 없으면 `native`를 반환한다. `node` 명령은 셸과 PowerShell 버전(Windows PowerShell 5.1 포함)에 관계없이 같은 JSON을 반환하며, 아래 예시는 PowerShell 구문이다.
+위임이 필요하면 프로젝트 등록이나 별칭 조회 여부와 관계없이 Hansam 루트에서 아래 명령으로 `$role`의 설정을 읽고 검증한다. Node.js 스크립트가 [공통 YAML 파서](project-connection.md#yaml-설정-읽기)로 `projects.local.yaml`에서 `agents`를 읽고, 파일이나 해당 설정이 없으면 `native`를 반환한다. Main이 네이티브 서브 에이전트 도구로 역할 에이전트(Claude Code `hansam:reviewer`, Codex `reviewer`)를 직접 호출하는 것은 아래 선택 결과가 네이티브 호출이거나 대체 규칙에 해당할 때만이다. `node` 명령은 셸과 PowerShell 버전(Windows PowerShell 5.1 포함)에 관계없이 같은 JSON을 반환하며, 아래 예시는 PowerShell 구문이다.
 
 ```powershell
 $agentConfig = node tools/agents/read-agent-config.mjs $role | ConvertFrom-Json
@@ -43,6 +43,7 @@ if ($LASTEXITCODE -ne 0) { throw '에이전트 설정 읽기 실패' }
 - `investigator`와 `reviewer`는 부모가 사용할 수 있는 [Engineering·Technical Skill](../.agents/skills/README.md)에서 필요한 항목을 선택한다. 탐색 목록에 경로가 드러나지 않으면 Main이 해당 `SKILL.md` 경로를 전달한다.
 - 서브 에이전트는 파일과 외부 상태를 읽기 전용으로 다루고 추가 위임을 하지 않는다. 이를 환경이 어디까지 강제하는지는 아래 실행 환경별 권한을 따른다.
 - Main은 반환된 파일·줄·자료와 증거를 직접 대조하고, 상충하거나 미검증인 결과를 확인한 뒤 최종 판단과 검증에 반영한다.
+- Reviewer 결과를 근거로 남길 때 선택한 공급자, 실제 실행 경로(네이티브·교차 CLI)와 대체 여부, 실행 메타데이터로 확인한 모델을 함께 적는다. 확인할 수 없는 모델은 설정값으로 채우지 않고 미확인으로 적는다.
 
 ## 실행 환경별 설정과 권한
 
