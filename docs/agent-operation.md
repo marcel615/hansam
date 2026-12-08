@@ -18,6 +18,7 @@
 위임이 필요하면 프로젝트 등록이나 별칭 조회 여부와 관계없이 Hansam 루트에서 아래 명령으로 `$role`의 설정을 읽고 검증한다. Node.js 스크립트가 [공통 YAML 파서](project-connection.md#yaml-설정-읽기)로 `projects.local.yaml`에서 `agents`를 읽고, 파일이나 해당 설정이 없으면 `native`를 반환한다. Main이 네이티브 서브 에이전트 도구로 역할 에이전트(Claude Code `hansam:reviewer`, Codex `reviewer`)를 직접 호출하는 것은 아래 선택 결과가 네이티브 호출이거나 대체 규칙에 해당할 때만이다. `node` 명령은 셸과 PowerShell 버전(Windows PowerShell 5.1 포함)에 관계없이 같은 JSON을 반환하며, 아래 예시는 PowerShell 구문이다.
 
 ```powershell
+$role = 'reviewer'  # 또는 'investigator'
 $agentConfig = node tools/agents/read-agent-config.mjs $role | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw '에이전트 설정 읽기 실패' }
 ```
@@ -65,7 +66,7 @@ if ($LASTEXITCODE -ne 0) { throw '에이전트 설정 읽기 실패' }
 
 ### 다른 AI의 CLI
 
-Hansam 루트에서 읽기 전용 권한을 적용한 새 세션으로 실행한다. `$role`은 `investigator` 또는 `reviewer`이고, `$prompt`에는 위임 내용과 `AGENTS.md`, `docs/agent-roles/$role.md`를 먼저 읽고 적용하라는 지시를 넣는다. 대상 저장소는 절대 경로로 전달한다. 세션에 글쓰기·외부 상태 변경·추가 위임을 금지하고, 실행이나 Git 조회가 도구 제한에 걸리면 Main이 필요한 읽기 증거를 제공한다.
+Hansam 루트에서 읽기 전용 권한을 적용한 새 세션으로 실행한다. `$role`은 위 선택 예시의 역할 값이고, `$prompt`에는 위임 내용과 `AGENTS.md`, `docs/agent-roles/$role.md`를 먼저 읽고 적용하라는 지시를 넣는다. 대상 저장소는 절대 경로로 전달한다. 세션에 글쓰기·외부 상태 변경·추가 위임을 금지하고, 실행이나 Git 조회가 도구 제한에 걸리면 Main이 필요한 읽기 증거를 제공한다.
 
 CLI 실행 파일은 현재 셸의 PATH에서 먼저 찾는다. 셸마다 PATH가 달라 못 찾을 수 있으므로 미설치로 판단하기 전에 한 번만 환경을 확인한다. 같은 PC의 다른 셸(Git Bash와 PowerShell), 패키지 관리자의 전역 실행 경로, Windows 앱 패키지에 포함된 CLI(`(Get-AppxPackage OpenAI.Codex).InstallLocation` 아래 `app\resources\codex.exe`)를 순서대로 확인하고 찾은 경로를 현재 PowerShell 세션에서 `Set-Alias codex <경로>`처럼 지정한다. 설치 위치는 하드코딩하지 않고 조회하며, 한 번 확인한 경로·버전·권한 옵션은 같은 세션에서 재사용한다. 설치되지 않았음이 확인되거나 실행·인증에 실패했을 때만 호출 실패로 처리한다.
 

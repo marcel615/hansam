@@ -145,6 +145,34 @@ test('a single round runs directly or through one handoff', (t) => {
   assert.equal(ok(primary, ['status']).state.stage, 'complete');
 });
 
+test('the manager sets round launch settings once and later rounds reuse them', (t) => {
+  const { primary } = fixture(t);
+  const launch = { permissionMode: 'auto', model: 'claude-opus-5-5', effort: 'medium' };
+  const { lock } = ok(primary, ['start', 'manager'], cycle('launch', { requested: 2 }));
+  rejected(primary, ['dispatch', lock.token], /roundLaunch allows only/,
+    { ...request, roundLaunch: { permissionMode: 'auto', sandbox: 'off' } });
+  const first = ok(primary, ['dispatch', lock.token], { ...request, roundLaunch: launch });
+  assert.deepEqual(first.roundLaunch, launch);
+  ok(primary, ['release', lock.token]);
+
+  const worker = ok(primary, ['claim', 'round-1', 'launch', first.roundDispatch.id]);
+  rejected(primary, ['save', worker.lock.token], /Use dispatch to change the round launch/,
+    { roundLaunch: null });
+  ok(primary, ['save', worker.lock.token], { completed: 1, stage: 'round-boundary' });
+  ok(primary, ['release', worker.lock.token]);
+
+  const resumed = ok(primary, ['resume', 'manager', 'launch']);
+  const second = ok(primary, ['dispatch', resumed.lock.token], request);
+  assert.deepEqual(second.roundLaunch, launch);
+  const changed = ok(primary, ['dispatch', resumed.lock.token], { ...request, roundLaunch: { effort: 'high' } });
+  assert.deepEqual(changed.roundLaunch, { ...launch, effort: 'high' });
+  assert.deepEqual(ok(primary, ['status']).state.roundLaunch, { ...launch, effort: 'high' });
+
+  const { primary: legacy } = fixture(t);
+  const { lock: legacyLock } = ok(legacy, ['start', 'manager'], cycle('legacy'));
+  assert.equal(ok(legacy, ['dispatch', legacyLock.token], request).roundLaunch, null);
+});
+
 async function compete(worktree, args) {
   try {
     const result = await runAsync(process.execPath, [cli, worktree, ...args], { windowsHide: true });

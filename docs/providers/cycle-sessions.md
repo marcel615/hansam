@@ -52,16 +52,23 @@ codex -c windows.sandbox=mxc sandbox --include-managed-config --permission-profi
 ```powershell
 $roundSession = [guid]::NewGuid().ToString()
 $roundPrompt = "이 Claude Code 회차의 실제 세션 ID는 $roundSession 입니다. claim의 세션 ID로 이 값을 사용하세요.`n`n$($dispatch.prompt)"
+$launchArgs = @()
+if ($dispatch.roundLaunch.permissionMode) { $launchArgs += "--permission-mode=$($dispatch.roundLaunch.permissionMode)" }
+if ($dispatch.roundLaunch.model) { $launchArgs += "--model=$($dispatch.roundLaunch.model)" }
+if ($dispatch.roundLaunch.effort) { $launchArgs += "--effort=$($dispatch.roundLaunch.effort)" }
 $env:BASH_DEFAULT_TIMEOUT_MS = '900000'
-$roundPrompt | claude -p --session-id $roundSession --output-format stream-json --verbose
+$roundPrompt | claude -p --session-id $roundSession @launchArgs --output-format stream-json --verbose
 ```
 
+- 회차 실행 설정 `roundLaunch`(`permissionMode`, `model`, `effort`)는 관리 세션이 소유한다. 실행에 저장된 값이 없으면 첫 `dispatch`에 한 번 전달한다. 각 값은 사용자가 지정한 값을 우선하고, 없으면 관리 세션의 실제 값을 계승한다. Claude Desktop은 `get_session`(`self`)의 `permissionMode`, `model`, `effort`로 확인한다. 확인할 수 없는 값은 추정하지 않고 생략해 기존 설정의 기본값에 맡긴다.
+- 상태 CLI가 값을 저장하고 이후 `dispatch` 응답으로 돌려준다. 같은 실행의 모든 회차(1회 포함)와 재개는 이 값을 그대로 사용하며 회차마다 사용자에게 다시 묻거나 설정을 다시 탐색하지 않는다. 사용자가 실행 중 값을 바꾸면 바뀐 필드만 다음 `dispatch`에 전달하며 나머지는 유지된다.
+- 권한 모드는 승인 범위를 바꾸지 않는다. 범위는 회차가 관리 세션과 같은 `hansamRoot`에서 읽는 기존 허용·거부 규칙과 `--add-dir` 대상으로 정해진다. 관리 세션이 `auto`이면 별도 승인 없이 회차에도 `auto`를 적용한다. 관리 세션보다 넓은 모드는 사용자가 명시한 경우에만 쓴다. 거부되면 아래 규칙대로 대기한다.
 - 설치 범위와 [Hansam 지침 로딩 조건](../../README.md#claude-code에서-사용)을 확인한다. Hansam 플러그인이 현재 범위에 설치돼 있지 않으면 `--plugin-dir <hansamRoot>`를 추가한다. 승인된 대상 경로가 `hansamRoot` 밖이면 해당 경로에 한해 `--add-dir`를 사용한다. 대상 프로젝트의 `AGENTS.md`는 [작업 대상 확인](../project-connection.md#작업-대상)에 따라 직접 읽는다.
-- 프롬프트와 `--session-id`에 전달한 UUID가 `system/init` 이벤트의 `session_id`와 일치하는지 확인한다. 회차 세션은 전달받은 UUID로 `claim`한다.
+- `system/init`의 `session_id`가 프롬프트와 `--session-id`의 UUID와, `permissionMode`·`model`이 전달한 값과 일치하는지 확인한다. 다르거나 CLI가 값을 거부하면 회차를 진행하지 않고 원인을 보고한다. 회차 세션은 전달받은 UUID로 `claim`한다.
 - 프로세스 종료를 기다린다. Claude Code 2.1.334에서 첫 `result` 이벤트 뒤에도 백그라운드 명령이 끝나면 같은 프로세스가 작업을 재개했으므로 `result`는 종료 신호가 아니다. 종료 후 마지막 `result`(`is_error`)와 상태 CLI의 `status`로 판정하며 회차 완료는 `status`로만 확정한다. 출력 전체를 읽지 않고 `system/init`과 마지막 `result`만 확인한다.
 - 회차의 CI 대기는 `gh pr checks <PR> --watch`를 백그라운드 명령으로 실행하고 완료 알림 뒤 같은 head SHA에서 이어간다. 직접 폴링 루프와 포그라운드 장시간 대기는 쓰지 않는다. 같은 버전에서 백그라운드 명령의 기본 제한은 10분이었고, 그보다 긴 대기는 위 `BASH_DEFAULT_TIMEOUT_MS`(15분)로 확보했다. 이 값은 해당 회차 프로세스에만 적용되고 회차 세션의 다른 Bash 명령 기본 제한도 함께 늘리므로 멈춘 명령은 그만큼 늦게 실패한다. 알림 뒤 필수 검사 결과를 재조회해 통과·실패를 판정하고, 한도 안에 끝나지 않으면 [중단과 재개](../workflows/development-cycle.md#중단과-재개)로 대기를 저장한다.
 - 헤드리스 실행은 승인 프롬프트를 띄우지 않는다. 사전에 승인된 권한 밖의 쓰기나 도구는 `result`의 `permission_denials`로 거부된다. Windows에서 상태 CLI 허용 규칙은 따옴표 없는 슬래시(`/`) 경로의 명령(`Bash(node <cycle-state.mjs 경로> *)`)과 일치해야 하며, 역슬래시나 따옴표를 쓴 명령은 규칙과 맞지 않아 거부된다. 필요한 승인을 사용할 수 없으면 권한을 넓히지 않고 상태를 저장한 뒤 대기한다.
-- 사람이 직접 검토하거나 대기가 해소된 회차는 같은 세션 ID로 `claude --resume <session-id>`를 열어 재개한다. 이미 자신에게 인계된 실행은 같은 ID로 `cycle-state.mjs resume`을 사용하며, 남은 잠금은 기존 복구 절차를 따른다.
+- 사람이 직접 검토하거나 대기가 해소된 회차는 같은 세션 ID로 `claude --resume <session-id>`를 열어 재개한다. 헤드리스 재개는 `status`의 `roundLaunch`로 위와 같은 인자를 구성해 함께 전달한다. 이미 자신에게 인계된 실행은 같은 ID로 `cycle-state.mjs resume`을 사용하며, 남은 잠금은 기존 복구 절차를 따른다.
 
 ### Claude Desktop
 

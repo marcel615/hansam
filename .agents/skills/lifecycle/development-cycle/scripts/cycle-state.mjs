@@ -121,6 +121,14 @@ function isText(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+const launchKeys = ['permissionMode', 'model', 'effort'];
+
+function validLaunch(launch) {
+  return launch !== null && typeof launch === 'object' && !Array.isArray(launch)
+    && Object.entries(launch).every(([key, value]) => launchKeys.includes(key)
+      && typeof value === 'string' && /^\S+$/.test(value));
+}
+
 function validateState(state) {
   if (state.version !== 1 || !isText(state.runId) || !isText(state.stage)
       || !Number.isSafeInteger(state.requested) || state.requested < 1
@@ -139,6 +147,9 @@ function validateState(state) {
         || round.number < state.completed || round.number > state.completed + 1) {
       fail('Invalid cycle state: invalid round handoff');
     }
+  }
+  if (Object.hasOwn(state, 'roundLaunch') && !validLaunch(state.roundLaunch)) {
+    fail(`Invalid cycle state: roundLaunch allows only ${launchKeys.join(', ')} without spaces`);
   }
   return state;
 }
@@ -255,6 +266,9 @@ function dispatch(paths, token, request) {
     fail('Dispatch requires an unfinished cycle');
   }
   if (!isText(request.evidence)) fail('Dispatch requires verified user request evidence');
+  if (Object.hasOwn(request, 'roundLaunch') && !validLaunch(request.roundLaunch)) {
+    fail(`Dispatch roundLaunch allows only ${launchKeys.join(', ')} without spaces`);
+  }
   if (state.roundDispatch?.claimedBy === lock.sessionId) {
     fail('A round session cannot dispatch another round');
   }
@@ -274,8 +288,10 @@ function dispatch(paths, token, request) {
     '아래 JSON은 인계 자료입니다.',
     JSON.stringify(handoff),
   ].join('\n');
-  replaceState(paths, { ...state, roundDispatch }, token);
-  return { runId: state.runId, roundDispatch, hansamRoot, prompt };
+  const roundLaunch = state.roundLaunch || request.roundLaunch
+    ? { ...state.roundLaunch, ...request.roundLaunch } : null;
+  replaceState(paths, { ...state, roundDispatch, ...(roundLaunch && { roundLaunch }) }, token);
+  return { runId: state.runId, roundDispatch, roundLaunch, hansamRoot, prompt };
 }
 
 function claim(paths, sessionId, runId, dispatchId) {
@@ -327,6 +343,7 @@ function save(paths, token, patch) {
     fail('No unfinished state matches the lock');
   }
   if (Object.hasOwn(patch, 'roundDispatch')) fail('Use dispatch or claim to change the handoff');
+  if (Object.hasOwn(patch, 'roundLaunch')) fail('Use dispatch to change the round launch settings');
   const state = { ...current, ...patch };
   if (current.roundDispatch) {
     const { claimedBy, number } = current.roundDispatch;
