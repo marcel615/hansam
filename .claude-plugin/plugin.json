@@ -1,14 +1,12 @@
 {
   "name": "hansam",
-  "description": "Hansam Skills (.agents/skills) shared with Codex. Instructions come from AGENTS.md.",
+  "description": "Hansam Skills shared with Codex. Common instructions are in AGENTS.md.",
   "skills": [
     "./.agents/skills",
     "./.agents/skills/engineering",
-    "./.agents/skills/technical",
     "./.agents/skills/lifecycle"
   ],
   "agents": [
-    "./.claude-plugin/agents/investigator.md",
     "./.claude-plugin/agents/reviewer.md"
   ]
 }

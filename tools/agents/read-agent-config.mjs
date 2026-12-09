@@ -1,13 +1,35 @@
-import { fileURLToPath } from 'node:url';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readYaml } from '../cycle/read-yaml.mjs';
 
-const ROLES = ['investigator', 'reviewer'];
-const PROVIDERS = ['native', 'codex', 'claude', 'auto'];
-const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-const isMapping = (value) => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
+const providers = ['native', 'codex', 'claude'];
+const claudeEfforts = ['low', 'medium', 'high', 'xhigh', 'max'];
+export const isMapping = (value) => value !== null && typeof value === 'object'
+  && Object.getPrototypeOf(value) === Object.prototype;
 
-async function readAgentConfig(role, registry) {
-  if (!ROLES.includes(role)) throw new Error(`role은 ${ROLES.join(', ')} 중 하나여야 합니다.`);
+export function reviewerConfig(raw) {
+  const entry = typeof raw === 'string' ? { provider: raw } : raw;
+  if (!isMapping(entry)) throw new Error('agents.reviewer는 공급자 문자열 또는 매핑이어야 합니다.');
+  for (const key of Object.keys(entry)) {
+    if (!['provider', 'model', 'effort'].includes(key)) throw new Error('agents.reviewer에 지원하지 않는 설정이 있습니다.');
+  }
+  if (!providers.includes(entry.provider)) throw new Error('agents.reviewer.provider는 native, codex, claude 중 하나여야 합니다.');
+  const hasModel = Object.hasOwn(entry, 'model');
+  const hasEffort = Object.hasOwn(entry, 'effort');
+  if ((hasModel || hasEffort) && entry.provider === 'native') throw new Error('model과 effort는 교차 CLI에만 지정합니다.');
+  if (hasModel && !isModel(entry.model)) throw new Error('model은 공백 없는 모델 ID 또는 별칭이어야 합니다.');
+  if (hasEffort && (typeof entry.effort !== 'string' || !/^[a-z]+$/.test(entry.effort)
+      || (entry.provider === 'claude' && !claudeEfforts.includes(entry.effort)))) {
+    throw new Error('effort는 공급자가 지원하는 추론 강도여야 합니다.');
+  }
+  return entry;
+}
+
+export function isModel(value) {
+  return typeof value === 'string' && /^(?!-)[^\s\p{C}"'\\]+$/u.test(value);
+}
+
+export async function readReviewerConfig(registry) {
   const config = await readYaml(registry).catch((error) => {
     if (error.code === 'ENOENT') return {};
     throw error;
@@ -15,45 +37,19 @@ async function readAgentConfig(role, registry) {
   const { agents } = config;
   if (agents === undefined) return { provider: 'native' };
   if (!isMapping(agents)) throw new Error('agents는 매핑이어야 합니다.');
-  for (const key of Object.keys(agents)) {
-    if (!ROLES.includes(key)) throw new Error(`지원하지 않는 에이전트 역할입니다. agents.${key}`);
+  if (Object.keys(agents).some((key) => key !== 'reviewer')) {
+    throw new Error('agents에는 reviewer만 지원합니다. 폐기된 investigator 항목은 로컬 설정에서 제거하세요.');
   }
-  if (!Object.hasOwn(agents, role)) return { provider: 'native' };
-
-  const path = `agents.${role}`;
-  const entry = typeof agents[role] === 'string' ? { provider: agents[role] } : agents[role];
-  if (!isMapping(entry)) throw new Error(`${path} 값은 공급자 문자열 또는 매핑이어야 합니다.`);
-  for (const key of Object.keys(entry)) {
-    if (!['provider', 'model', 'effort'].includes(key)) throw new Error(`지원하지 않는 설정입니다. ${path}.${key}`);
-  }
-  if (!PROVIDERS.includes(entry.provider)) {
-    throw new Error(`${path}.provider 값은 ${PROVIDERS.join(', ')} 중 하나여야 합니다.`);
-  }
-  const hasModel = Object.hasOwn(entry, 'model');
-  const hasEffort = Object.hasOwn(entry, 'effort');
-  if ((hasModel || hasEffort) && !['codex', 'claude'].includes(entry.provider)) {
-    throw new Error(`${path}.model 및 ${path}.effort는 codex 또는 claude 공급자에서만 사용할 수 있습니다.`);
-  }
-  if (hasModel && !(typeof entry.model === 'string' && /^(?!-)[^\s\p{C}"'\\]+$/u.test(entry.model))) {
-    throw new Error(`${path}.model 값은 공백 없는 모델 ID 또는 별칭이어야 합니다.`);
-  }
-  if (hasEffort) {
-    if (typeof entry.effort !== 'string' || !/^[a-z]+$/.test(entry.effort)) {
-      throw new Error(`${path}.effort 값은 CLI 추론 강도를 나타내는 소문자 문자열이어야 합니다.`);
-    }
-    if (entry.provider === 'claude' && !CLAUDE_EFFORTS.includes(entry.effort)) {
-      throw new Error(`${path}.effort 값은 ${CLAUDE_EFFORTS.join(', ')} 중 하나여야 합니다.`);
-    }
-  }
-  return entry;
+  return Object.hasOwn(agents, 'reviewer') ? reviewerConfig(agents.reviewer) : { provider: 'native' };
 }
 
-try {
-  const [role, registry = fileURLToPath(new URL('../../projects.local.yaml', import.meta.url))] =
-    process.argv.slice(2);
-  if (!role || process.argv.length > 4) throw new Error('Usage: node read-agent-config.mjs <role> [registry-file]');
-  console.log(JSON.stringify(await readAgentConfig(role.toLowerCase(), registry)));
-} catch (error) {
-  console.error(`read-agent-config: ${error.message}`);
-  process.exitCode = 1;
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  try {
+    if (process.argv.length > 3) throw new Error('Usage: node read-agent-config.mjs [registry-file]');
+    const registry = process.argv[2] ?? fileURLToPath(new URL('../../projects.local.yaml', import.meta.url));
+    console.log(JSON.stringify(await readReviewerConfig(registry)));
+  } catch (error) {
+    console.error('read-agent-config: ' + error.message);
+    process.exitCode = 1;
+  }
 }

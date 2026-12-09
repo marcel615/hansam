@@ -277,7 +277,8 @@ function dispatch(paths, token, request) {
     id: randomUUID(), number: state.completed + 1, issuedBy: lock.sessionId, claimedBy: null,
   };
   const hansamRoot = realpathSync.native(fileURLToPath(new URL('../../../../../', import.meta.url)));
-  const workflow = join(hansamRoot, 'docs', 'workflows', 'development-cycle.md');
+  const workflow = join(hansamRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md');
+  if (!statIfPresent(workflow)?.isFile()) fail('Round workflow file is missing');
   const handoff = {
     hansamRoot, project: paths.primary, workflow, runId: state.runId, round: roundDispatch.number,
     dispatchId: roundDispatch.id, managerSessionId: lock.sessionId, requestEvidence: request.evidence,
@@ -291,7 +292,7 @@ function dispatch(paths, token, request) {
   const roundLaunch = state.roundLaunch || request.roundLaunch
     ? { ...state.roundLaunch, ...request.roundLaunch } : null;
   replaceState(paths, { ...state, roundDispatch, ...(roundLaunch && { roundLaunch }) }, token);
-  return { runId: state.runId, roundDispatch, roundLaunch, hansamRoot, prompt };
+  return { runId: state.runId, roundDispatch, roundLaunch, hansamRoot, project: paths.primary, workflow, prompt };
 }
 
 function claim(paths, sessionId, runId, dispatchId) {
