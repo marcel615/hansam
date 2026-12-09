@@ -79,7 +79,8 @@ try {
         permissionMode: event.permissionMode ?? null });
     },
   });
-  print({ type: 'hansam.round.exited', ...identity, sessionId: liveSessionId, ok: true, ...result });
+  print({ type: 'hansam.round.exited', ...identity, sessionId: liveSessionId, ok: true, ...result,
+    effortRequested: dispatch.roundLaunch?.effort ?? null, effortApplied: null });
 } catch (error) {
   print({ type: 'hansam.round.exited', ...identity, sessionId: liveSessionId ?? null, ok: false,
     stage: error instanceof CliFailure ? error.stage : 'input',

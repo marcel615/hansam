@@ -7,7 +7,7 @@ description: 승인된 개발 Task를 착수·재개하고 구현, 검증, 독�
 
 ## 착수와 재개
 
-- [프로젝트 연결](../../../../docs/project-connection.md)과 [Jira 운영](../../../../docs/providers/jira.md)으로 구현 Task·승인·수용 조건·Ready·선행 작업·작업 소유권을 확인한다. 관련 [제품 기획](../../../../docs/providers/confluence.md#후보와-연결-기획)과 공식 계약을 재사용한다. 필요한 범위에서 [Design](../../engineering/design/SKILL.md)을 적용하고 최신 기준 SHA에서 승인된 작업 브랜치를 만든다.
+- [프로젝트 연결](../../../../docs/project-connection.md)과 [Jira 운영](../../../../docs/providers/jira.md)으로 구현 Task·승인·수용 조건·Ready·선행 작업·작업 소유권을 확인한다. 관련 [제품 기획](../../../../docs/providers/confluence.md#후보와-연결-기획)과 공식 계약을 재사용한다. 필요한 범위에서 [Design](../../engineering/design/SKILL.md)을 적용하고 최신 기준 SHA에서 설정된 `branch_prefix`와 Jira 키를 포함하는 작업 브랜치를 만든다. 원격 기본·작업 기준 브랜치, `protected_branches`와 저장소 보호 규칙의 대상에는 직접 변경을 커밋하지 않는다.
 - 중단 후에는 기존 세션, Jira·Git·PR과 해당되는 [사이클 상태](../development-cycle/references/cycle-state.md)를 대조한다. 실제 소유와 외부 결과가 불명확하면 해당 쓰기만 보류하고 확인된 범위부터 이어간다.
 - 공식 계약 변경은 확인한 원본과 SHA, 기존 소비자·데이터의 호환성, 변경 승인 및 검증을 같은 Task에서 관리한다. 구현을 수반하면 같은 PR에서 업데이트한다. 공식 원본 자체의 변경이 수용 조건이면 변경과 영향 확인을 해당 PR에 담는다.
 

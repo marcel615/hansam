@@ -94,7 +94,7 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc = f
   if (!sessionId || failed || !completed || typeof body !== 'string' || !body.trim()) {
     throw new CliFailure('result', 'Codex exited without a completed review.');
   }
-  return { model: model ?? null, review: body };
+  return { model: model ?? null, review: body, effortRequested: config.effort ?? null, effortApplied: null };
 }
 
 export async function reviewWithClaude(executable, config, project, prompt, run = runClaudeSession) {
@@ -111,7 +111,7 @@ export async function reviewWithClaude(executable, config, project, prompt, run 
     cwd: hansamRoot, sessionId: randomUUID(), permissionMode: 'dontAsk', model: config.model,
     prompt, isolated: true,
   });
-  return { model: result.model, review: result.summary };
+  return { model: result.model, review: result.summary, effortRequested: config.effort ?? null, effortApplied: null };
 }
 
 async function main() {

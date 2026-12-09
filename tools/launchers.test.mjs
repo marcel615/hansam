@@ -124,7 +124,7 @@ test('Claude Reviewer gates the payload on settings and MCP, then checks actual 
     assert.equal(options.isolated, true);
     return result;
   });
-  assert.deepEqual(review, { model: 'claude-test', review: '최종 결과' });
+  assert.deepEqual(review, { model: 'claude-test', review: '최종 결과', effortRequested: 'high', effortApplied: null });
 });
 
 test('Codex Reviewer disables MCP before passing input under read-only permissions', async () => {
@@ -151,7 +151,7 @@ test('Codex Reviewer disables MCP before passing input under read-only permissio
       options.onEvent({ type: 'turn.completed' }, io);
     },
   });
-  assert.deepEqual(result, { model: null, review: 'reviewed' });
+  assert.deepEqual(result, { model: null, review: 'reviewed', effortRequested: 'high', effortApplied: null });
 
   await assert.rejects(reviewWithCodex('codex', {}, 'review', false, {
     listServers: () => [server],
