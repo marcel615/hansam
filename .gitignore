@@ -1,4 +1,5 @@
 /projects.local.yaml
+/.claude/settings.local.json
 .idea/
 /tools/verification/node_modules/
 /tools/verification/bin/

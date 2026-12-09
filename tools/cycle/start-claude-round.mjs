@@ -1,0 +1,89 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { CliFailure, resolveCli } from '../cli-process.mjs';
+import { runClaudeSession } from '../claude-session.mjs';
+
+function isText(value) {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+function launchSettings(settings) {
+  if (settings === null || settings === undefined) return [];
+  if (Object.getPrototypeOf(settings) !== Object.prototype) {
+    throw new CliFailure('input', 'roundLaunch must be a mapping.');
+  }
+  const flags = { permissionMode: '--permission-mode', model: '--model', effort: '--effort' };
+  return Object.entries(settings).map(([key, value]) => {
+    if (!Object.hasOwn(flags, key) || typeof value !== 'string' || !/^(?!-)[^\s\p{C}]+$/u.test(value)) {
+      throw new CliFailure('input', 'Invalid roundLaunch setting.');
+    }
+    return flags[key] + '=' + value;
+  });
+}
+
+const print = (value) => console.log(JSON.stringify(value));
+
+let identity;
+let liveSessionId;
+try {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      'add-project': { type: 'boolean' },
+      'load-plugin': { type: 'boolean' },
+      executable: { type: 'string' },
+    },
+  });
+  if (positionals.length !== 1) {
+    throw new CliFailure('input', 'Usage: node start-claude-round.mjs <dispatch.json|-> [--add-project] [--load-plugin] [--executable <path>]');
+  }
+  const raw = readFileSync(positionals[0] === '-' ? 0 : positionals[0], 'utf8');
+  let dispatch;
+  try {
+    dispatch = JSON.parse(raw.replace(/^\uFEFF/, ''));
+  } catch {
+    throw new CliFailure('input', 'Expected a UTF-8 cycle-state dispatch JSON object.');
+  }
+  const round = dispatch?.roundDispatch;
+  if (!isText(dispatch?.runId) || !isText(dispatch.prompt) || typeof dispatch.hansamRoot !== 'string'
+      || !isAbsolute(dispatch.hansamRoot) || typeof dispatch.project !== 'string' || !isAbsolute(dispatch.project)
+      || !isText(round?.id) || !Number.isSafeInteger(round.number) || round.number < 1 || round.claimedBy !== null) {
+    throw new CliFailure('input', 'Pass the current unclaimed cycle-state dispatch result.');
+  }
+  const hansamRoot = realpathSync.native(fileURLToPath(new URL('../../', import.meta.url)));
+  const workflow = join(hansamRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md');
+  if (realpathSync.native(dispatch.hansamRoot) !== hansamRoot || dispatch.workflow !== workflow
+      || !statSync(workflow).isFile()) {
+    throw new CliFailure('input', 'The dispatch must use this launcher checkout and its workflow.');
+  }
+  const project = realpathSync.native(dispatch.project);
+  if (!statSync(project).isDirectory()) throw new CliFailure('input', 'Dispatch project is not a directory.');
+
+  const executable = resolveCli('claude', values.executable);
+  const args = ['--permission-prompts', 'none', ...launchSettings(dispatch.roundLaunch)];
+  if (values['load-plugin']) args.push('--plugin-dir', hansamRoot);
+  if (values['add-project'] && project !== hansamRoot) args.push('--add-dir', project);
+  const sessionId = randomUUID();
+  identity = { execution: 'claude-cli', runId: dispatch.runId, round: round.number, dispatchId: round.id };
+  const prompt = '이 회차의 실제 Claude Code 세션 ID는 ' + sessionId
+    + ' 입니다. claim에 이 ID를 사용하세요.\n\n' + dispatch.prompt;
+  const result = await runClaudeSession(executable, args, {
+    cwd: hansamRoot, env: { ...process.env, BASH_DEFAULT_TIMEOUT_MS: '900000' },
+    sessionId, permissionMode: dispatch.roundLaunch?.permissionMode, model: dispatch.roundLaunch?.model, prompt,
+    onStart(event) {
+      liveSessionId = event.session_id;
+      print({ type: 'hansam.round.started', ...identity, sessionId: liveSessionId, model: event.model ?? null,
+        permissionMode: event.permissionMode ?? null });
+    },
+  });
+  print({ type: 'hansam.round.exited', ...identity, sessionId: liveSessionId, ok: true, ...result,
+    effortRequested: dispatch.roundLaunch?.effort ?? null, effortApplied: null });
+} catch (error) {
+  print({ type: 'hansam.round.exited', ...identity, sessionId: liveSessionId ?? null, ok: false,
+    stage: error instanceof CliFailure ? error.stage : 'input',
+    reason: error instanceof CliFailure ? error.message : 'Invalid launch arguments, paths, or unreadable input.' });
+  process.exitCode = 1;
+}

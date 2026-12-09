@@ -77,7 +77,10 @@ test('independent sessions complete exactly one round each on the same run', asy
   assert.equal(first.hansamRoot, hansamRoot);
   assert.equal(handoff.hansamRoot, hansamRoot);
   assert.equal(handoff.project, realpathSync.native(primary));
-  assert.equal(handoff.workflow, join(hansamRoot, 'docs', 'workflows', 'development-cycle.md'));
+  assert.equal(handoff.workflow, join(hansamRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md'));
+  assert.equal(first.workflow, handoff.workflow);
+  assert.equal(first.project, handoff.project);
+  assert.match(readFileSync(handoff.workflow, 'utf8'), /## 독립 회차 실행/);
   rejected(primary, ['save', lock.token], /active round session/, { completed: 1 });
   ok(primary, ['release', lock.token]);
   rejected(primary, ['claim', 'manager', 'batch', first.roundDispatch.id], /managing session/);

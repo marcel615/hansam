@@ -1,0 +1,160 @@
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { CliFailure, resolveCli, runJsonLines } from '../cli-process.mjs';
+import { runClaudeSession } from '../claude-session.mjs';
+import { isMapping, reviewerConfig } from './read-agent-config.mjs';
+
+const hansamRoot = realpathSync.native(fileURLToPath(new URL('../../', import.meta.url)));
+const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value);
+
+function codexCheck(executable, args, cwd) {
+  const result = spawnSync(executable, args, { cwd, windowsHide: true, encoding: 'utf8',
+    timeout: 20_000, maxBuffer: 1_048_576, stdio: ['ignore', 'pipe', 'ignore'] });
+  if (result.status !== 0 || result.error) {
+    throw new CliFailure('permissions', 'Codex read-only sandbox or MCP configuration check failed.');
+  }
+  return result.stdout;
+}
+
+function codexServers(executable, options) {
+  const raw = codexCheck(executable, [...options, 'mcp', 'list', '--json'], hansamRoot);
+  try {
+    const servers = JSON.parse(raw);
+    if (Array.isArray(servers) && servers.every((server) => typeof server?.enabled === 'boolean')) return servers;
+  } catch {
+    // A different CLI schema cannot confirm isolation.
+  }
+  throw new CliFailure('permissions', 'Unexpected Codex MCP status format.');
+}
+
+function disabledServer(server) {
+  if (typeof server.name !== 'string' || !/^[\w-]+$/.test(server.name)) {
+    throw new CliFailure('permissions', 'Codex reported an unsupported MCP server name.');
+  }
+  // Disabled entries need a transport even if exec ignores the user configuration.
+  const transport = {
+    stdio: "command='hansam-disabled-mcp-server'",
+    streamable_http: "url='http://127.0.0.1:1'",
+  };
+  if (!Object.hasOwn(transport, server.transport?.type)) {
+    throw new CliFailure('permissions', 'Codex reported an unsupported MCP transport.');
+  }
+  return ['-c', 'mcp_servers.' + server.name + '={enabled=false,' + transport[server.transport.type] + '}'];
+}
+
+export async function reviewWithCodex(executable, config, prompt, windowsMxc = false, {
+  check = codexCheck, listServers = codexServers, run = runJsonLines,
+} = {}) {
+  const options = [
+    '-c', "approval_policy='never'", '-c', "web_search='disabled'",
+    ...['apps', 'plugins', 'hooks', 'request_permissions_tool', 'multi_agent', 'multi_agent_v2']
+      .flatMap((feature) => ['--disable', feature]),
+  ];
+  if (windowsMxc) options.push('-c', "windows.sandbox='mxc'");
+  const active = listServers(executable, options).filter(({ enabled }) => enabled);
+  options.push(...active.flatMap(disabledServer));
+  if (active.length && listServers(executable, options).some(({ enabled }) => enabled)) {
+    throw new CliFailure('permissions', 'Codex still reports active MCP servers.');
+  }
+  const echo = process.platform === 'win32' ? ['cmd.exe', '/d', '/c', 'echo HANSAM_READ_ONLY'] : ['/bin/echo', 'HANSAM_READ_ONLY'];
+  const probe = check(executable, [...options, 'sandbox', '--include-managed-config', '--permission-profile', ':read-only',
+    '--', ...echo], hansamRoot);
+  if (probe.trim() !== 'HANSAM_READ_ONLY') {
+    throw new CliFailure('permissions', 'Codex did not confirm the read-only sandbox probe.');
+  }
+
+  const modelArgs = [];
+  if (config.model) modelArgs.push('--model', config.model);
+  if (config.effort) modelArgs.push('-c', "model_reasoning_effort='" + config.effort + "'");
+  let sessionId;
+  let model;
+  let completed = false;
+  let failed = false;
+  let body;
+  await run(executable, [...options, 'exec', '--ignore-user-config', '--ephemeral', '--strict-config',
+    '--sandbox', 'read-only', '--json', ...modelArgs, '-'], {
+    cwd: hansamRoot, input: prompt,
+    onEvent(event, { ready }) {
+      if (event.type === 'thread.started' && typeof event.thread_id === 'string' && event.thread_id) {
+        sessionId = event.thread_id;
+        ready();
+      } else if (event.type === 'item.completed' && event.item?.type === 'agent_message') {
+        body = event.item.text;
+      } else if (event.type === 'turn.completed') {
+        completed = true;
+      } else if (event.type === 'turn.failed' || event.type === 'error') {
+        failed = true;
+      }
+      if (typeof event.model === 'string') model = event.model;
+    },
+  });
+  if (!sessionId || failed || !completed || typeof body !== 'string' || !body.trim()) {
+    throw new CliFailure('result', 'Codex exited without a completed review.');
+  }
+  return { model: model ?? null, review: body, effortRequested: config.effort ?? null, effortApplied: null };
+}
+
+export async function reviewWithClaude(executable, config, project, prompt, run = runClaudeSession) {
+  const args = [
+    '--restricted', '--no-chrome', '--setting-sources=', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
+    '--tools', 'Read,Grep,Glob', '--disallowedTools', 'mcp__*',
+    '--disable-slash-commands', '--permission-mode', 'dontAsk', '--permission-prompts', 'none',
+    '--settings', '{"disableAllHooks":true}', '--no-session-persistence',
+  ];
+  if (config.model) args.push('--model=' + config.model);
+  if (config.effort) args.push('--effort=' + config.effort);
+  if (project !== hansamRoot) args.push('--add-dir', project);
+  const result = await run(executable, args, {
+    cwd: hansamRoot, sessionId: randomUUID(), permissionMode: 'dontAsk', model: config.model,
+    prompt, isolated: true,
+  });
+  return { model: result.model, review: result.summary, effortRequested: config.effort ?? null, effortApplied: null };
+}
+
+async function main() {
+  let identity = {};
+  try {
+    if (process.argv.length !== 2) throw new CliFailure('input', 'Pass the review request as UTF-8 JSON on standard input.');
+    const request = JSON.parse(readFileSync(0, 'utf8').replace(/^\uFEFF/, ''));
+    if (!isMapping(request) || Object.keys(request).some((key) =>
+      !['config', 'project', 'baseSha', 'headSha', 'prompt', 'executable', 'windowsMxc'].includes(key))) {
+      throw new CliFailure('input', 'Unexpected review request fields.');
+    }
+    const config = reviewerConfig(request.config);
+    identity.provider = config.provider;
+    if (config.provider === 'native' || !sha(request.baseSha) || !sha(request.headSha)
+        || typeof request.project !== 'string' || !isAbsolute(request.project)
+        || typeof request.prompt !== 'string' || !request.prompt.trim()
+        || (request.windowsMxc !== undefined && (typeof request.windowsMxc !== 'boolean'
+          || config.provider !== 'codex' || process.platform !== 'win32'))) {
+      throw new CliFailure('input', 'Provide a cross-CLI config, project root, base/head commit SHA and review prompt.');
+    }
+    identity = { provider: config.provider, execution: 'cross-cli', baseSha: request.baseSha, headSha: request.headSha };
+    const project = realpathSync.native(request.project);
+    if (!statSync(project).isDirectory()) throw new CliFailure('input', 'Review project is not a directory.');
+
+    const executable = resolveCli(config.provider, request.executable);
+    const role = join(hansamRoot, 'docs', 'agent-roles', 'reviewer.md');
+    const rolePrompt = [
+      'Hansam의 독립 Reviewer입니다. 파일과 외부 상태를 변경하거나 추가 위임하지 마세요.',
+      '공통 지침: ' + join(hansamRoot, 'AGENTS.md'), '역할 지침: ' + role, '검토 대상: ' + project,
+      '기준 SHA: ' + request.baseSha, '검토 SHA: ' + request.headSha,
+      '파일 읽기만 가능한 환경에는 Main이 검증된 diff와 근거를 제공합니다.',
+      request.prompt,
+    ].join('\n');
+    const result = config.provider === 'codex'
+      ? await reviewWithCodex(executable, config, rolePrompt, request.windowsMxc)
+      : await reviewWithClaude(executable, config, project, rolePrompt);
+    console.log(JSON.stringify({ ok: true, ...identity, ...result }));
+  } catch (error) {
+    console.log(JSON.stringify({ ok: false, ...identity,
+      stage: error instanceof CliFailure ? error.stage : 'input',
+      reason: error instanceof CliFailure ? error.message : 'Invalid input, provider configuration, or unreadable path.' }));
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await main();
