@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Task 개발
 
+먼저 [Hansam 공통 규칙](../../hansam/SKILL.md)을 적용한다.
+
 ## 착수와 재개
 
 - [프로젝트 연결](../../../../docs/project-connection.md)과 [Jira 운영](../../../../docs/providers/jira.md)으로 구현 Task·승인·수용 조건·Ready·선행 작업·작업 소유권을 확인한다. 관련 [제품 기획](../../../../docs/providers/confluence.md#후보와-연결-기획)과 공식 계약을 재사용한다. 필요한 범위에서 [Design](../../engineering/design/SKILL.md)을 적용하고 최신 기준 SHA에서 설정된 `branch_prefix`와 Jira 키를 포함하는 작업 브랜치를 만든다. 원격 기본·작업 기준 브랜치, `protected_branches`와 저장소 보호 규칙의 대상에는 직접 변경을 커밋하지 않는다.

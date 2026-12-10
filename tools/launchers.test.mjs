@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -145,6 +145,7 @@ test('Codex Reviewer disables MCP before passing input under read-only permissio
       assert.equal(options.input, 'review');
       assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
       assert.ok(args.includes('multi_agent_v2') && args.includes('--ignore-user-config'));
+      assert.ok(args.includes('--skip-git-repo-check'), 'the installation may have no Git metadata');
       const io = { ready() {} };
       options.onEvent({ type: 'thread.started', thread_id: 'real-thread' }, io);
       options.onEvent({ type: 'item.completed', item: { type: 'agent_message', text: 'reviewed' } }, io);
@@ -180,5 +181,41 @@ test('launcher entry points return a single sanitized error JSON for invalid req
     const body = JSON.parse(result.stdout);
     assert.equal(body.ok, false);
     assert.equal(body.stage, 'input');
+  }
+});
+
+test('Claude round launcher runs in the executing worktree, not the installation', () => {
+  const launcher = fileURLToPath(new URL('./cycle/start-claude-round.mjs', import.meta.url));
+  const installRoot = realpathSync.native(fileURLToPath(new URL('../', import.meta.url)));
+  const directory = mkdtempSync(join(tmpdir(), 'hansam-round-launch-'));
+  try {
+    const worktree = join(directory, 'work tree');
+    mkdirSync(worktree);
+    const dispatch = {
+      runId: 'run', prompt: 'prompt', installRoot, release: '3.0.0', project: worktree, worktree,
+      entrySkill: join(installRoot, '.agents', 'skills', 'hansam', 'SKILL.md'),
+      workflow: join(installRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md'),
+      roundDispatch: { id: 'dispatch', number: 1, claimedBy: null },
+    };
+    const run = (value) => spawnSync(process.execPath, [launcher, '-', '--executable', join(directory, 'missing-claude.exe')], {
+      input: JSON.stringify(value), encoding: 'utf8', windowsHide: true,
+    });
+    // A valid dispatch passes validation and fails only at the CLI lookup.
+    let body = JSON.parse(run(dispatch).stdout);
+    assert.equal(body.ok, false);
+    assert.match(body.reason, /unavailable/);
+    for (const broken of [
+      { ...dispatch, installRoot: directory },
+      { ...dispatch, entrySkill: join(directory, 'SKILL.md') },
+      { ...dispatch, worktree: join(directory, 'missing') },
+      { ...dispatch, release: undefined },
+      { ...dispatch, worktree: undefined },
+    ]) {
+      body = JSON.parse(run(broken).stdout);
+      assert.equal(body.ok, false);
+      assert.doesNotMatch(body.reason, /unavailable/);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 });

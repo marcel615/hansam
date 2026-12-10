@@ -74,8 +74,9 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc = f
   let completed = false;
   let failed = false;
   let body;
+  // The installation may be a plain directory without Git metadata; the sandbox stays read-only.
   await run(executable, [...options, 'exec', '--ignore-user-config', '--ephemeral', '--strict-config',
-    '--sandbox', 'read-only', '--json', ...modelArgs, '-'], {
+    '--skip-git-repo-check', '--sandbox', 'read-only', '--json', ...modelArgs, '-'], {
     cwd: installRoot, input: prompt,
     onEvent(event, { ready }) {
       if (event.type === 'thread.started' && typeof event.thread_id === 'string' && event.thread_id) {
