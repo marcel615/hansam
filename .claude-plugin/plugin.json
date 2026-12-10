@@ -1,6 +1,6 @@
 {
   "name": "hansam",
-  "version": "3.0.0-dev",
+  "version": "3.0.0",
   "description": "Hansam: personal AI software engineer workflow for Claude Code and Codex. Start with /hansam.",
   "author": { "name": "hansam" },
   "skills": [
