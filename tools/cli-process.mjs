@@ -1,6 +1,6 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { accessSync, constants, realpathSync, statSync } from 'node:fs';
-import { delimiter, extname, isAbsolute, join } from 'node:path';
+import { delimiter, extname, isAbsolute, join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 
 export class CliFailure extends Error {
@@ -10,14 +10,53 @@ export class CliFailure extends Error {
   }
 }
 
+// An npm global install puts only a wrapper (codex.cmd) on PATH. Derive the packaged native executable from
+// the directory of that wrapper alone: never run the wrapper, search the home directory, or leave the package.
+const npmNative = {
+  codex: ({ arch }) => {
+    const triple = { x64: 'x86_64-pc-windows-msvc', arm64: 'aarch64-pc-windows-msvc' }[arch];
+    const platform = { x64: 'codex-win32-x64', arm64: 'codex-win32-arm64' }[arch];
+    return triple ? [
+      join('node_modules', '@openai', 'codex', 'node_modules', '@openai', platform, 'vendor', triple, 'bin', 'codex.exe'),
+      join('node_modules', '@openai', platform, 'vendor', triple, 'bin', 'codex.exe'),
+    ] : [];
+  },
+};
+
+function npmWrapperNative(name, directories, platform = process.platform, arch = process.arch) {
+  if (platform !== 'win32' || !npmNative[name]) return undefined;
+  for (const directory of directories) {
+    try {
+      if (!statSync(join(directory, name + '.cmd')).isFile()) continue;
+      const packages = realpathSync.native(join(directory, 'node_modules', '@openai')) + sep;
+      for (const relative of npmNative[name]({ arch })) {
+        let candidate;
+        try {
+          candidate = realpathSync.native(join(directory, relative));
+        } catch (error) {
+          if (['ENOENT', 'ENOTDIR'].includes(error.code)) continue;
+          throw error;
+        }
+        if (!candidate.startsWith(packages) || !statSync(candidate).isFile()) continue;
+        const version = spawnSync(candidate, ['--version'], { encoding: 'utf8', windowsHide: true, shell: false,
+          timeout: 20_000, stdio: ['ignore', 'pipe', 'ignore'] });
+        if (version.status === 0 && new RegExp('^' + name + '(?:-cli)? [0-9]').test(version.stdout.trim())) return candidate;
+      }
+    } catch (error) {
+      if (!['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(error.code)) throw error;
+    }
+  }
+  return undefined;
+}
+
 export function resolveCli(name, explicit) {
   const windows = process.platform === 'win32';
   const executable = windows ? name + '.exe' : name;
   if (explicit !== undefined && (typeof explicit !== 'string' || !isAbsolute(explicit))) {
     throw new CliFailure('executable', 'Provide an absolute executable path.');
   }
-  const paths = explicit ? [explicit] : (process.env.PATH ?? '').split(delimiter)
-    .filter(isAbsolute).map((directory) => join(directory, executable));
+  const directories = (process.env.PATH ?? '').split(delimiter).filter(isAbsolute);
+  const paths = explicit ? [explicit] : directories.map((directory) => join(directory, executable));
   for (const candidate of paths) {
     try {
       const path = realpathSync.native(candidate);
@@ -29,6 +68,8 @@ export function resolveCli(name, explicit) {
       if (!['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(error.code)) throw error;
     }
   }
+  const packaged = explicit ? undefined : npmWrapperNative(name, directories);
+  if (packaged) return packaged;
   throw new CliFailure('executable', 'Native executable unavailable. Check PATH or provide its verified absolute path.');
 }
 

@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CliFailure, resolveCli } from '../cli-process.mjs';
-import { runClaudeSession } from '../claude-session.mjs';
+import { installReadRule, runClaudeSession } from '../claude-session.mjs';
 
 function isText(value) {
   return typeof value === 'string' && value.trim() !== '';
@@ -43,12 +43,11 @@ try {
     allowPositionals: true,
     options: {
       'add-project': { type: 'boolean' },
-      'add-install': { type: 'boolean' },
       executable: { type: 'string' },
     },
   });
   if (positionals.length !== 1) {
-    throw new CliFailure('input', 'Usage: node start-claude-round.mjs <dispatch.json|-> [--add-project] [--add-install] [--executable <path>]');
+    throw new CliFailure('input', 'Usage: node start-claude-round.mjs <dispatch.json|-> [--add-project] [--executable <path>]');
   }
   const raw = readFileSync(positionals[0] === '-' ? 0 : positionals[0], 'utf8');
   let dispatch;
@@ -86,10 +85,9 @@ try {
 
   const executable = resolveCli('claude', values.executable);
   const args = ['--permission-prompts', 'none', ...launchSettings(dispatch.roundLaunch)];
-  // Pin the starting release's skills for this session. Reading the installation from the worktree needs
-  // a separate approval because an added directory is also writable in some permission modes.
-  args.push('--plugin-dir', installRoot);
-  if (values['add-install']) args.push('--add-dir', installRoot);
+  // Pin the starting release's skills and allow reading only this installation from the worktree.
+  // A Read rule grants no write access, unlike an added working directory.
+  args.push('--plugin-dir', installRoot, '--allowedTools=' + installReadRule(installRoot));
   if (values['add-project'] && project !== worktree) args.push('--add-dir', project);
   const sessionId = randomUUID();
   identity = { execution: 'claude-cli', runId: dispatch.runId, round: round.number, dispatchId: round.id };

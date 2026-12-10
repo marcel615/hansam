@@ -8,11 +8,13 @@ Desktop은 도구 정책과 사용자가 새 채팅을 허용하는 경우 확�
 
 Windows PowerShell 7에서 `& <설치본 루트>/tools/cycle/start-codex-round.ps1 -Dispatch $dispatch`를 실행한다. 허용된 추가 쓰기 경로(연결 worktree의 기본 worktree 등)만 `-AdditionalProjectRoot`에 전달한다. 확인된 실행에서만 `-Mxc` 및 `-AutoReview`를 사용한다. 후자는 `--approve-for-me`를 전달하며 Desktop 프로필 복제에 사용하지 않는다. 다른 OS에서는 UTF-8 프롬프트를 `codex exec --json -C <worktree> -`의 표준 입력에 전달한다. Windows 런처는 시작과 실제 종료 요약을 출력하며 원본 이벤트가 필요할 때 `-RawEvents`를 사용한다. 실제 `thread.started.thread_id`, 최종 턴과 프로세스 종료를 확인한다. 같은 회차는 확인된 ID로 `codex resume`한다.
 
+런처는 PowerShell 7이 필요하다. 관리 세션의 셸이 Windows PowerShell 5.1이거나 `pwsh`가 PATH에 없으면 `pwsh.exe` 절대 경로로 실행한다(`pwsh -NoProfile -Command "& '<설치본 루트>/tools/cycle/start-codex-round.ps1' -Dispatch (Get-Content -Raw '<dispatch.json>' | ConvertFrom-Json)"`). 관리 세션의 샌드박스 안에서 시작한 Codex는 자신의 `CODEX_HOME`을 쓰지 못하면 세션 생성 전에 `failed to initialize in-process app-server client: … (os error 5)`로 끝난다. `pwsh` 탐색 실패나 MXC와 별개의 제약이므로 런처 명령만 승인해 샌드박스 밖에서 실행하거나 `CODEX_HOME`이 접근 가능한 위치인지 확인한다. 이 경우 `claim`은 일어나지 않았으므로 `status`로 확인한 뒤 같은 인계를 다시 쓸 수 있다.
+
 Windows 런타임 프로비저닝 오류 시 모델을 호출하기 전에 `codex -c windows.sandbox=mxc sandbox --include-managed-config --permission-profile :workspace -- cmd.exe /d /c echo MXC_OK`로 승인된 환경을 점검할 수 있다. 성공한 설정은 조건이 같은 회차에 적용한다.
 
 ## Claude Code와 Claude Desktop
 
-`node <설치본 루트>/tools/cycle/start-claude-round.mjs <dispatch.json>`을 실행한다. 표준 입력을 쓰려면 파일 대신 `-`를 전달한다. 런처는 시작 릴리스의 설치본을 `--plugin-dir`로 고정한다. 실행 worktree가 `project`와 다르면 승인된 경우 `--add-project`를 붙인다. 작업 디렉터리 밖의 설치본 읽기가 거부되면 `claim` 전에 종료하므로, 사용자가 허용한 경우에만 `--add-install`을 붙인다(추가 디렉터리는 쓰기도 열릴 수 있다). 출력은 시작 및 종료 요약 JSON이며 중간 CLI 출력을 읽을 필요가 없다.
+`node <설치본 루트>/tools/cycle/start-claude-round.mjs <dispatch.json>`을 실행한다. 표준 입력을 쓰려면 파일 대신 `-`를 전달한다. 런처는 시작 릴리스의 설치본을 `--plugin-dir`로 고정하고 그 설치 경로 하나에 한정한 읽기 규칙(`--allowedTools=Read(//…/**)`)을 전달한다. 쓰기 권한·추가 디렉터리·모든 외부 읽기 허용은 추가하지 않는다. 실행 worktree가 `project`와 다르면 승인된 경우 `--add-project`를 붙인다. 설치본 읽기가 거부되면 `claim` 전에 종료하며 그 결과를 회차 성공으로 보지 않는다. 출력은 시작 및 종료 요약 JSON이며 중간 CLI 출력을 읽을 필요가 없다.
 
 관리 세션은 확인된 `permissionMode`, `model`, `effort`를 처음 인계할 때 `roundLaunch`로 전달하고 변경한 필드만 갱신한다. 명시된 사용자 값이 우선하며 모르는 값은 생략한다. Claude Desktop은 `get_session(self)`를 사용할 수 있을 때 실제 값을 읽고 단일 회차도 이 독립 CLI 경로로 실행한다. 이미 다른 Agent 세션에서 인계받은 회차는 현재 세션에서 실행한다. 배경 실행이 지원되면 종료 알림을 기다린다.
 

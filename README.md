@@ -24,12 +24,19 @@ codex plugin add hansam@hansam
 
 ## 사용
 
-대상 프로젝트의 디렉터리에서 CLI를 실행하고 Hansam을 명시합니다. 현재 작업 디렉터리의 Git 저장소가 대상입니다.
+대상 프로젝트의 디렉터리에서 CLI를 실행하고 Hansam을 명시합니다. 현재 작업 디렉터리의 Git 저장소가 대상입니다. 호출명은 입력창의 선택 목록에서 고릅니다. 호출명은 Claude Code가 `/hansam:hansam`, Codex가 `$hansam:hansam`입니다. 목록에서 선택하지 않고 `$hansam`처럼 텍스트로만 입력하면 Codex가 설치 위치를 따로 찾아야 할 수 있습니다.
 
-- Claude Code: `/hansam 결제 실패를 재현하고 수정한 뒤 테스트해 줘.`
-- Codex: `$hansam EX-21을 구현·검증하고 PR을 열어 줘. 머지는 내가 할게.`
-- 기록·사이클: `/hansam 이 기획 논의의 확정 사항을 Confluence 기록에 반영해 줘.`, `/hansam 사이클 2회 시작.`
-- 설정: `/hansam 내 Reviewer를 Codex로 설정해 줘.` [사용자 설정](docs/user-config.md)은 `~/.hansam/config.yaml`입니다.
+- Claude Code: `/hansam:hansam 결제 실패를 재현하고 수정한 뒤 테스트해 줘.`
+- Codex: `$hansam:hansam EX-21을 구현·검증하고 PR을 열어 줘. 머지는 내가 할게.`
+- 기록·사이클: `/hansam:hansam 이 기획 논의의 확정 사항을 Confluence 기록에 반영해 줘.`, `/hansam:hansam 사이클 2회 시작.`
+- 설정: `/hansam:hansam 내 Reviewer를 Codex로 설정해 줘.` [사용자 설정](docs/user-config.md)은 `~/.hansam/config.yaml`입니다.
+
+### 권한과 실행 환경
+
+- **Claude Code의 설치본 읽기.** Hansam은 설치된 플러그인 폴더의 문서를 읽습니다. 대상 프로젝트 밖이라 Auto 모드 등에서 읽기 승인을 반복해서 묻는다면, 사용자 설정 `permissions.allow`에 설치 경로 하나만 읽기 허용으로 추가할 수 있습니다. 예: `Read(~/.claude/plugins/cache/hansam/**)`. 설정 폴더를 `CLAUDE_CONFIG_DIR`로 바꿨다면 `~` 대신 `//c/Users/...`처럼 그 경로를 씁니다. 쓰기 권한이나 모든 외부 읽기 허용은 필요하지 않습니다. 독립 회차 런처는 이 규칙을 설치 경로에 한정해 자동으로 전달합니다.
+- **Windows PowerShell 7.** Codex 독립 회차 런처(`start-codex-round.ps1`)는 PowerShell 7(`pwsh`)이 필요합니다. Codex와 Claude Code의 내부 셸은 Windows PowerShell 5.1일 수 있으므로 `pwsh`가 PATH에 없거나 Microsoft Store 앱 실행 별칭이면 실제 `pwsh.exe`의 절대 경로로 실행합니다. 새 PATH는 새로 연 터미널에만 적용됩니다.
+- **Codex 독립 회차의 샌드박스.** 관리 세션이 Codex 샌드박스 안에서 회차 런처를 실행하면, 새 Codex 프로세스가 자신의 `CODEX_HOME`(기본 `~/.codex`)을 쓰지 못해 `failed to initialize in-process app-server client: 액세스가 거부되었습니다. (os error 5)`로 세션 생성 전에 끝날 수 있습니다. 이 오류는 `pwsh` 탐색 실패와 무관합니다. 이 경우 런처 명령 하나를 사용자가 승인해 샌드박스 밖에서 실행하거나 `CODEX_HOME`을 샌드박스가 쓸 수 있는 위치로 두고, 설정과 로그인은 그 위치를 기준으로 합니다.
+- **Windows에서 교차 Reviewer로 Codex 사용.** npm으로 설치하면 PATH에는 래퍼(`codex.cmd`)만 있습니다. Hansam은 그 래퍼가 있는 폴더의 npm 패키지 안에서만 네이티브 `codex.exe`를 찾아 `--version`으로 확인한 뒤 사용합니다. 래퍼를 실행하거나 홈 디렉터리를 검색하지 않습니다. 못 찾으면 실제 `codex.exe`의 절대 경로를 `executable`로 전달합니다. 기본 샌드박스가 역할 문서와 대상 코드를 읽지 못하면 MXC 샌드박스로 바꿔 같은 확인을 다시 거치며, 둘 다 읽지 못하면 호출을 시작하지 않습니다. 결과의 `sandbox`와 `readProbe`로 실제 조건을 확인합니다.
 
 ## 이전 버전에서 전환
 

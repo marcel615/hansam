@@ -45,26 +45,54 @@ function disabledServer(server) {
   return ['-c', 'mcp_servers.' + server.name + '={enabled=false,' + transport[server.transport.type] + '}'];
 }
 
-export async function reviewWithCodex(executable, config, prompt, windowsMxc = false, {
-  check = codexCheck, listServers = codexServers, run = runJsonLines,
+// The sandbox must answer and also read what the Reviewer needs: the role document and the project tree.
+const probeCommands = process.platform === 'win32'
+  ? { echo: ['cmd.exe', '/d', '/c', 'echo HANSAM_READ_ONLY'], role: ['cmd.exe', '/d', '/c', String.raw`type docs\agent-roles\reviewer.md`],
+    project: ['cmd.exe', '/d', '/c', 'dir /a /b'] }
+  : { echo: ['/bin/echo', 'HANSAM_READ_ONLY'], role: ['/bin/cat', 'docs/agent-roles/reviewer.md'], project: ['/bin/ls', '-A'] };
+
+function probeSandbox(check, executable, options, project) {
+  const run = (command, cwd) => check(executable, [...options, 'sandbox', '--include-managed-config',
+    '--permission-profile', ':read-only', '--', ...command], cwd);
+  if (run(probeCommands.echo, installRoot).trim() !== 'HANSAM_READ_ONLY') {
+    throw new CliFailure('permissions', 'Codex did not confirm the read-only sandbox probe.');
+  }
+  if (!run(probeCommands.role, installRoot).trim() || !run(probeCommands.project, project).trim()) {
+    throw new CliFailure('permissions', 'The Codex sandbox could not read the role document or the project.');
+  }
+}
+
+// windowsMxc: true or false is used as given; on Windows, undefined tries the default sandbox first and then MXC.
+export async function reviewWithCodex(executable, config, prompt, windowsMxc, {
+  project = installRoot, check = codexCheck, listServers = codexServers, run = runJsonLines,
 } = {}) {
-  const options = [
+  const baseOptions = [
     '-c', "approval_policy='never'", '-c', "web_search='disabled'", '-c', 'project_doc_max_bytes=0',
     ...['apps', 'plugins', 'hooks', 'request_permissions_tool', 'multi_agent', 'multi_agent_v2']
       .flatMap((feature) => ['--disable', feature]),
   ];
-  if (windowsMxc) options.push('-c', "windows.sandbox='mxc'");
-  const active = listServers(executable, options).filter(({ enabled }) => enabled);
-  options.push(...active.flatMap(disabledServer));
-  if (active.length && listServers(executable, options).some(({ enabled }) => enabled)) {
-    throw new CliFailure('permissions', 'Codex still reports active MCP servers.');
+  const attempts = windowsMxc === undefined && process.platform === 'win32' ? [false, true] : [windowsMxc === true];
+  let options;
+  let mxc;
+  let probeFailure;
+  for (const useMxc of attempts) {
+    const candidate = [...baseOptions, ...(useMxc ? ['-c', "windows.sandbox='mxc'"] : [])];
+    const active = listServers(executable, candidate).filter(({ enabled }) => enabled);
+    candidate.push(...active.flatMap(disabledServer));
+    if (active.length && listServers(executable, candidate).some(({ enabled }) => enabled)) {
+      throw new CliFailure('permissions', 'Codex still reports active MCP servers.');
+    }
+    try {
+      probeSandbox(check, executable, candidate, project);
+    } catch (error) {
+      probeFailure = error;
+      continue;
+    }
+    options = candidate;
+    mxc = useMxc;
+    break;
   }
-  const echo = process.platform === 'win32' ? ['cmd.exe', '/d', '/c', 'echo HANSAM_READ_ONLY'] : ['/bin/echo', 'HANSAM_READ_ONLY'];
-  const probe = check(executable, [...options, 'sandbox', '--include-managed-config', '--permission-profile', ':read-only',
-    '--', ...echo], installRoot);
-  if (probe.trim() !== 'HANSAM_READ_ONLY') {
-    throw new CliFailure('permissions', 'Codex did not confirm the read-only sandbox probe.');
-  }
+  if (!options) throw probeFailure;
 
   const modelArgs = [];
   if (config.model) modelArgs.push('--model', config.model);
@@ -95,7 +123,8 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc = f
   if (!sessionId || failed || !completed || typeof body !== 'string' || !body.trim()) {
     throw new CliFailure('result', 'Codex exited without a completed review.');
   }
-  return { model: model ?? null, review: body, effortRequested: config.effort ?? null, effortApplied: null };
+  return { model: model ?? null, review: body, sandbox: mxc ? 'mxc' : 'default', readProbe: 'passed',
+    effortRequested: config.effort ?? null, effortApplied: null };
 }
 
 export async function reviewWithClaude(executable, config, project, prompt, run = runClaudeSession) {
@@ -147,7 +176,7 @@ async function main() {
       request.prompt,
     ].join('\n');
     const result = config.provider === 'codex'
-      ? await reviewWithCodex(executable, config, rolePrompt, request.windowsMxc)
+      ? await reviewWithCodex(executable, config, rolePrompt, request.windowsMxc, { project })
       : await reviewWithClaude(executable, config, project, rolePrompt);
     console.log(JSON.stringify({ ok: true, ...identity, ...result }));
   } catch (error) {

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readReviewerConfig } from './agents/read-agent-config.mjs';
 import { reviewWithClaude, reviewWithCodex } from './agents/run-reviewer.mjs';
-import { runClaudeSession } from './claude-session.mjs';
+import { installReadRule, runClaudeSession } from './claude-session.mjs';
 import { resolveCli } from './cli-process.mjs';
 
 const testSession = '10000000-0000-4000-8000-000000000001';
@@ -50,6 +50,34 @@ test('CLI launch accepts a native absolute file and denies a relative or missing
   assert.ok(resolveCli('test', process.execPath));
   assert.throws(() => resolveCli('test', 'cli.cmd'), /absolute executable/);
   assert.throws(() => resolveCli('test', join(tmpdir(), 'missing-hansam-cli.exe')), /unavailable/);
+});
+
+test('an npm wrapper on PATH resolves only to a verified native executable inside its own package', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'hansam-npm-wrapper-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const previous = process.env.PATH;
+  t.after(() => { process.env.PATH = previous; });
+  process.env.PATH = directory;
+  writeFileSync(join(directory, 'codex.cmd'), '@echo off\r\n');
+  assert.throws(() => resolveCli('codex'), /unavailable/, 'a wrapper alone is never executed');
+  if (process.platform !== 'win32') return;
+
+  const native = join(directory, 'node_modules', '@openai', 'codex', 'node_modules', '@openai', 'codex-win32-x64',
+    'vendor', 'x86_64-pc-windows-msvc', 'bin');
+  mkdirSync(native, { recursive: true });
+  // Not a Codex executable: its version output does not identify the CLI.
+  copyFileSync(process.execPath, join(native, 'codex.exe'));
+  assert.throws(() => resolveCli('codex'), /unavailable/);
+  assert.throws(() => resolveCli('codex', join(directory, 'codex.cmd')), /unavailable/);
+});
+
+test('the installation read rule covers one tree and rejects patterns', () => {
+  assert.equal(installReadRule(String.raw`C:\Users\Ada Lovelace\.claude\plugins\cache\hansam\hansam\3.0.0`),
+    'Read(//c/Users/Ada Lovelace/.claude/plugins/cache/hansam/hansam/3.0.0/**)');
+  assert.equal(installReadRule('/home/ada/.codex/plugins/hansam/'), 'Read(//home/ada/.codex/plugins/hansam/**)');
+  for (const bad of [String.raw`C:\plugins\ha*nsam`, '/plugins/[x]', 'relative/path']) {
+    assert.throws(() => installReadRule(bad), /Read permission rule/);
+  }
 });
 
 function runFixture(behavior) {
@@ -153,7 +181,8 @@ test('Codex Reviewer disables MCP before passing input under read-only permissio
       options.onEvent({ type: 'turn.completed' }, io);
     },
   });
-  assert.deepEqual(result, { model: null, review: 'reviewed', effortRequested: 'high', effortApplied: null });
+  assert.deepEqual(result, { model: null, review: 'reviewed', sandbox: 'default', readProbe: 'passed',
+    effortRequested: 'high', effortApplied: null });
 
   await assert.rejects(reviewWithCodex('codex', {}, 'review', false, {
     listServers: () => [server],
@@ -167,6 +196,47 @@ test('Codex Reviewer disables MCP before passing input under read-only permissio
       options.onEvent({ type: 'turn.failed' }, {});
     },
   }), /completed review/);
+});
+
+test('Codex Reviewer confirms the sandbox can read the role and project, and picks MXC only when needed', async () => {
+  const noMcp = { listServers: () => [] };
+  const events = {
+    run(_exe, _args, options) {
+      options.onEvent({ type: 'thread.started', thread_id: 'real-thread' }, { ready() {} });
+      options.onEvent({ type: 'item.completed', item: { type: 'agent_message', text: 'reviewed' } }, {});
+      options.onEvent({ type: 'turn.completed' }, {});
+    },
+  };
+  // Without MXC the sandbox answers but cannot read; only MXC returns file content.
+  const mxcOnly = (_exe, args) => {
+    if (/HANSAM_READ_ONLY/.test(args.slice(args.indexOf('--') + 1).join(' '))) return 'HANSAM_READ_ONLY\n';
+    return args.includes("windows.sandbox='mxc'") ? 'content\n' : '';
+  };
+  await assert.rejects(reviewWithCodex('codex', {}, 'review', false, {
+    ...noMcp, project: process.cwd(), check: mxcOnly, run: () => assert.fail('the model is not called'),
+  }), /could not read the role document or the project/);
+
+  const probed = [];
+  const recording = (executable, args, cwd) => {
+    probed.push({ mxc: args.includes("windows.sandbox='mxc'"), cwd });
+    return mxcOnly(executable, args);
+  };
+  const forced = await reviewWithCodex('codex', {}, 'review', true, {
+    ...noMcp, ...events, project: process.cwd(), check: recording,
+  });
+  assert.equal(forced.sandbox, 'mxc');
+  assert.equal(forced.readProbe, 'passed');
+  assert.ok(probed.length >= 3 && probed.every(({ mxc }) => mxc));
+  assert.ok(probed.some(({ cwd }) => cwd === process.cwd()), 'the project is read from the project directory');
+
+  if (process.platform === 'win32') {
+    probed.length = 0;
+    const auto = await reviewWithCodex('codex', {}, 'review', undefined, {
+      ...noMcp, ...events, project: process.cwd(), check: recording,
+    });
+    assert.equal(auto.sandbox, 'mxc');
+    assert.equal(probed[0].mxc, false, 'the default sandbox is tried first');
+  }
 });
 
 test('launcher entry points return a single sanitized error JSON for invalid requests', () => {

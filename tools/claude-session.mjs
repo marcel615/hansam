@@ -4,6 +4,15 @@ export const claudeStreamArgs = [
   '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
 ];
 
+// Read-only permission rule for one directory tree (rule paths are POSIX-style: `//c/Users/x/**` on Windows).
+export function installReadRule(installRoot) {
+  const path = installRoot.replaceAll('\\', '/').replace(/^([A-Za-z]):\//, (_, drive) => '/' + drive.toLowerCase() + '/');
+  if (!path.startsWith('/') || /[*?[\]{}!#]/.test(path)) {
+    throw new CliFailure('input', 'The installation path cannot be used in a Read permission rule.');
+  }
+  return 'Read(/' + path.replace(/\/$/, '') + '/**)';
+}
+
 const request = (subtype) => ({ type: 'control_request', request_id: subtype, request: { subtype } });
 const normalizeMode = (mode) => mode === 'manual' ? 'default' : mode;
 
