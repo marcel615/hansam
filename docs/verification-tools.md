@@ -8,11 +8,11 @@
 
 | 도구 | 공식 설치 | 공식 Skill (사용자 범위) |
 | --- | --- | --- |
-| Playwright CLI | `npm install -g @playwright/cli@0.1.25` | `playwright-cli install --skills=claude --global`, `playwright-cli install --skills=agents --global` |
-| Chrome DevTools CLI | `npm install -g chrome-devtools-mcp@1.14.0` | `$(npm root -g)/chrome-devtools-mcp/skills/chrome-devtools-cli` 폴더를 `~/.claude/skills/`와 `~/.agents/skills/`에 복사 |
+| Playwright CLI | `npm install -g --ignore-scripts @playwright/cli@0.1.25` | `playwright-cli install --skills=claude --global`, `playwright-cli install --skills=agents --global` |
+| Chrome DevTools CLI | `npm install -g --ignore-scripts chrome-devtools-mcp@1.14.0` | `$(npm root -g)/chrome-devtools-mcp/skills/chrome-devtools-cli` 폴더를 `~/.claude/skills/`와 `~/.agents/skills/`에 복사 |
 | jq | Windows `winget install jqlang.jq`, 다른 OS는 [jq 배포본](https://jqlang.org/download/) | 해당 없음 |
 
-위 버전은 Hansam이 검증한 버전이다. 새 버전은 의도해서 올리고 Skill도 같은 버전의 것으로 다시 설치한다. Skill은 CLI 버전의 도구를 설명하므로 CLI만 갱신하지 않는다. 호스트의 Skill 폴더에 같은 이름이 이미 있으면 덮어쓰기 전에 내용을 확인한다. `curl`은 대부분의 OS에 포함되어 있으며 없으면 [curl 배포본](https://curl.se/download.html)을 사용한다. 설치 직후 새 세션에서 두 Skill이 보이는지 확인한다. 공식 `--skills` 설치는 `--global` 없이 실행하면 현재 작업 디렉터리에 쓰므로 항상 `--global`을 붙인다.
+위 버전은 Hansam이 검증한 버전이다. 전역 설치는 전이 의존성을 잠금 없이 해석하므로 같은 결과를 보장하지 않으며, 설치 스크립트는 실행하지 않는다. 새 버전은 의도해서 올리고 Skill도 같은 버전의 것으로 다시 설치한다. Skill은 CLI 버전의 도구를 설명하므로 CLI만 갱신하지 않는다. 호스트의 Skill 폴더에 같은 이름이 이미 있으면 덮어쓰기 전에 내용을 확인한다. `curl`은 대부분의 OS에 포함되어 있으며 없으면 [curl 배포본](https://curl.se/download.html)을 사용한다. 설치 직후 새 세션에서 두 Skill이 보이는지 확인한다. 공식 `--skills` 설치는 `--global` 없이 실행하면 현재 작업 디렉터리에 쓰므로 항상 `--global`을 붙인다.
 
 ## 실행 경로
 

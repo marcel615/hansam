@@ -396,13 +396,29 @@ test('a run keeps its starting Hansam release and other releases cannot continue
     return JSON.parse(result.stdout);
   };
 
+  assert.match(run(['start', 'manager'], cycle('forged', { hansamRelease: '9.9.9' })).stderr, /recorded by start/);
   const { lock, state } = okRun(['start', 'manager'], cycle('release-run', { requested: 2 }));
   assert.equal(state.hansamRelease, '3.0.0');
   assert.equal(okRun(['dispatch', lock.token], request).release, '3.0.0');
   assert.equal(run(['save', lock.token], { hansamRelease: '3.0.1' }).status, 1);
   okRun(['release', lock.token]);
 
+  // An update while a lock is held must also stop dispatch and save, and status reports both releases.
+  const held = okRun(['resume', 'manager', 'release-run']);
   installed.setVersion('3.0.1');
+  for (const [args, input] of [[['dispatch', held.lock.token], request], [['save', held.lock.token], { stage: 'x' }]]) {
+    const result = run(args, input);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /started with Hansam 3\.0\.0.*installed release is 3\.0\.1/);
+  }
+  const status = okRun(['status']);
+  assert.equal(status.installedRelease, '3.0.1');
+  assert.equal(status.state.hansamRelease, '3.0.0');
+  installed.setVersion('3.0.0');
+  okRun(['release', held.lock.token]);
+  assert.match(run(['start', 'other'], cycle('another')).stderr, /unfinished cycle exists/);
+  installed.setVersion('3.0.1');
+  assert.match(run(['start', 'other'], cycle('another')).stderr, /finish it with that release/);
   for (const args of [['resume', 'manager', 'release-run'], ['claim', 'late', 'release-run', 'unused']]) {
     const result = run(args);
     assert.equal(result.status, 1);

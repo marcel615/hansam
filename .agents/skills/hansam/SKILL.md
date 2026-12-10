@@ -14,6 +14,22 @@ disable-model-invocation: true
 - 설치본 루트는 이 파일에서 `../../../`다. 문서·Skill·도구를 읽고 실행하는 데만 쓰며 상태·설정·산출물을 쓰지 않는다. 대상 프로젝트는 현재 작업 디렉터리의 Git 저장소·worktree다. 사용자 설정은 `~/.hansam/config.yaml`이다. 이 문서의 상대 경로는 설치본 루트 기준이며 도구는 `node <설치본 루트>/…`로 실행한다.
 - 독립 회차와 교차 Reviewer처럼 새 세션에 작업을 넘길 때는 원래 요청과 승인 범위에 더해 이 Skill의 절대 경로를 전달한다.
 
+## 작업별 Skill
+
+Skill은 일반 요청에 자동으로 개입하지 않으므로 요청에 맞는 문서를 직접 읽고 적용한다. 필요한 문서만 읽는다.
+
+| 요청 | 읽을 문서 |
+| --- | --- |
+| 요구사항·구조·인터페이스 설계 | [Design](../engineering/design/SKILL.md) |
+| 구현·리팩터링·초기 구축 | [Implementation](../engineering/implementation/SKILL.md) |
+| 오류·회귀·간헐적 문제의 원인 조사 | [Debugging](../engineering/debugging/SKILL.md) |
+| 실제 검사와 수용 조건 판정 | [Verification](../engineering/verification/SKILL.md) |
+| 변경·설계 리뷰 | [Code Review](../engineering/code-review/SKILL.md) |
+| 지속적인 제약·검사·CI 구축 | [Quality Engineering](../engineering/quality-engineering/SKILL.md) |
+| 승인된 Task의 구현부터 PR까지 | [Task Development](../lifecycle/task-development/SKILL.md) |
+| 기획·결정·후보·개선 기록 반영 | [Project Records](../lifecycle/project-records/SKILL.md) |
+| 개발 사이클 시작·재개 | [Development Cycle](../lifecycle/development-cycle/SKILL.md) |
+
 ## 설정
 
 [사용자 설정](../../../docs/user-config.md)에서 Reviewer 공급자를 조회·변경·초기화한다. 변경은 사용자 요청 범위에서 `~/.hansam/config.yaml`의 `agents.reviewer`만 수정하고 `node <설치본 루트>/tools/agents/read-agent-config.mjs`로 검증한 뒤 적용한다. 검증에 실패하면 수정 전 내용을 복원한다. 파일이 없으면 `native`이며, 명시한 일회성 요청이 설정보다 우선한다.

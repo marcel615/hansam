@@ -260,7 +260,11 @@ function start(paths, sessionId, state) {
   const lock = acquire(paths, state.runId, sessionId);
   try {
     const previous = readState(paths);
-    if (previous && previous.stage !== 'complete') fail('An unfinished cycle exists; resume it');
+    if (previous && previous.stage !== 'complete') {
+      fail(previous.hansamRelease === currentRelease()
+        ? 'An unfinished cycle exists; resume it'
+        : `An unfinished cycle exists that started with Hansam ${previous.hansamRelease ?? '(no recorded release)'}; finish it with that release (installed: ${currentRelease()})`);
+    }
     if (previous?.runId === state.runId) fail('Start requires a new runId');
     replaceState(paths, state, lock.token);
     return { lock, state };
@@ -411,7 +415,10 @@ function status(paths) {
     const { token, ...owner } = record.value;
     lock = { ...owner, fingerprint: record.fingerprint };
   }
-  return { primaryWorktree: paths.primary, directory: paths.directory, lock, state: readState(paths) };
+  return {
+    primaryWorktree: paths.primary, directory: paths.directory, installedRelease: currentRelease(), lock,
+    state: readState(paths),
+  };
 }
 
 function main([worktree, command, ...args]) {

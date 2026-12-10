@@ -49,7 +49,7 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc = f
   check = codexCheck, listServers = codexServers, run = runJsonLines,
 } = {}) {
   const options = [
-    '-c', "approval_policy='never'", '-c', "web_search='disabled'",
+    '-c', "approval_policy='never'", '-c', "web_search='disabled'", '-c', 'project_doc_max_bytes=0',
     ...['apps', 'plugins', 'hooks', 'request_permissions_tool', 'multi_agent', 'multi_agent_v2']
       .flatMap((feature) => ['--disable', feature]),
   ];

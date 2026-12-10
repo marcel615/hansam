@@ -12,7 +12,7 @@ Windows 런타임 프로비저닝 오류 시 모델을 호출하기 전에 `code
 
 ## Claude Code와 Claude Desktop
 
-`node <설치본 루트>/tools/cycle/start-claude-round.mjs <dispatch.json>`을 실행한다. 표준 입력을 쓰려면 파일 대신 `-`를 전달한다. 실행 worktree가 `project`와 다르면 승인된 경우 `--add-project`, 시작 릴리스의 설치본 플러그인을 이 세션에 고정해야 할 때 `--load-plugin`을 붙인다. 출력은 시작 및 종료 요약 JSON이며 중간 CLI 출력을 읽을 필요가 없다.
+`node <설치본 루트>/tools/cycle/start-claude-round.mjs <dispatch.json>`을 실행한다. 표준 입력을 쓰려면 파일 대신 `-`를 전달한다. 런처는 시작 릴리스의 설치본을 `--plugin-dir`로 고정한다. 실행 worktree가 `project`와 다르면 승인된 경우 `--add-project`를 붙인다. 작업 디렉터리 밖의 설치본 읽기가 거부되면 `claim` 전에 종료하므로, 사용자가 허용한 경우에만 `--add-install`을 붙인다(추가 디렉터리는 쓰기도 열릴 수 있다). 출력은 시작 및 종료 요약 JSON이며 중간 CLI 출력을 읽을 필요가 없다.
 
 관리 세션은 확인된 `permissionMode`, `model`, `effort`를 처음 인계할 때 `roundLaunch`로 전달하고 변경한 필드만 갱신한다. 명시된 사용자 값이 우선하며 모르는 값은 생략한다. Claude Desktop은 `get_session(self)`를 사용할 수 있을 때 실제 값을 읽고 단일 회차도 이 독립 CLI 경로로 실행한다. 이미 다른 Agent 세션에서 인계받은 회차는 현재 세션에서 실행한다. 배경 실행이 지원되면 종료 알림을 기다린다.
 

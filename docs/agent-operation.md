@@ -12,7 +12,7 @@
 
 ## 실행 환경과 결과
 
-네이티브 서브에이전트는 호스트 기본 권한·승인·MCP를 상속하며 읽기 전용이나 추가 위임 금지를 도구로 강제하지 않는다. 격리는 역할 지침과 Main의 전달 범위에 의존하므로 Main은 서브에이전트가 변경한 파일이 없는지 `git status`로 확인한다. 강제 격리가 필요하면 교차 호출을 사용한다.
+네이티브 서브에이전트는 호스트 기본 권한·승인·MCP를 상속하며 읽기 전용이나 추가 위임 금지를 도구로 강제하지 않는다. 격리는 역할 지침과 Main의 전달 범위에 의존하므로 Main은 서브에이전트가 변경한 파일이 없는지 `git status`로 확인한다. 저장소 밖 변경·`.gitignore` 대상·외부 서비스 쓰기는 `git status`로 탐지되지 않으므로, 외부 쓰기 권한이 열린 환경에서 강제 격리가 필요하면 교차 호출을 사용한다.
 
 교차 호출은 `node <설치본 루트>/tools/agents/run-reviewer.mjs`에 UTF-8 JSON을 표준 입력으로 전달한다. PowerShell 7의 파이프는 UTF-8 기본값을 사용한다. Windows PowerShell 5.1에서는 그 파이프의 `$OutputEncoding`을 UTF-8로 설정한다.
 
@@ -23,6 +23,6 @@
 | `prompt` | 검토 질문, 필요한 diff·근거, 허용 범위 |
 | `executable`, `windowsMxc` | PATH에 없을 때 확인한 실제 CLI 절대 경로, Windows Codex의 검증된 MXC 사용 여부(선택) |
 
-런처는 네이티브 실행 파일에 인자 배열과 표준 입력을 직접 전달한다. Windows 배치 래퍼 사용이 필요한 환경은 신뢰한 실제 `.exe` 경로를 지정한다. 교차 호출은 설치본에서 시작하며 Git 메타데이터가 없어도 동작하도록 Codex에 `--skip-git-repo-check`를 전달하되 읽기 전용 샌드박스는 유지한다. 교차 Claude는 실행 모드·관리 설정·MCP를 같은 세션에서 확인한 뒤 자료를 전달하고, 읽기 도구로 공통 역할을 적용한다. Bash·Skill 실행 대신 필요한 Git diff는 Main이 제공한다. 교차 Codex는 활성 MCP를 비활성화한 뒤 재조회하고 읽기 전용 샌드박스와 승인 차단 조건을 확인한다. 세션의 제한을 확인할 수 없으면 해당 경로는 실패로 처리한다. [Claude CLI 권한](https://code.claude.com/docs/en/cli-reference) · [Codex 네이티브 권한](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+런처는 네이티브 실행 파일에 인자 배열과 표준 입력을 직접 전달한다. Windows 배치 래퍼 사용이 필요한 환경은 신뢰한 실제 `.exe` 경로를 지정한다. 교차 호출은 설치본에서 시작하고 Codex의 프로젝트 문서 로딩(`project_doc_max_bytes=0`)을 끄며 Git 메타데이터가 없어도 동작하도록 Codex에 `--skip-git-repo-check`를 전달하되 읽기 전용 샌드박스는 유지한다. 교차 Claude는 실행 모드·관리 설정·MCP를 같은 세션에서 확인한 뒤 자료를 전달하고, 읽기 도구로 공통 역할을 적용한다. Bash·Skill 실행 대신 필요한 Git diff는 Main이 제공한다. 교차 Codex는 활성 MCP를 비활성화한 뒤 재조회하고 읽기 전용 샌드박스와 승인 차단 조건을 확인한다. 세션의 제한을 확인할 수 없으면 해당 경로는 실패로 처리한다. [Claude CLI 권한](https://code.claude.com/docs/en/cli-reference) · [Codex 네이티브 권한](https://learn.chatgpt.com/docs/agent-configuration/subagents)
 
 종료 후 표준 출력의 결과 JSON 한 개와 종료 코드를 읽는다. 성공 결과에는 공급자·실행 경로·범위 SHA·확인된 모델 또는 `null`·리뷰가 들어 있다. `effortRequested`는 CLI에 전달한 값이며 `effortApplied: null`은 실제 적용 미확인이다. 실패에는 민감한 원문을 제외한 단계와 사유가 들어 있다. Main은 실제 리뷰의 근거와 판별력을 확인하고 대체 여부와 검토 버전을 PR에 남긴다.

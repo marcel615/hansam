@@ -6,7 +6,7 @@
 
 | 명령 | 입력과 결과 |
 | --- | --- |
-| `status` | 상태와 토큰을 제외한 잠금 소유자·지문을 조회한다. |
+| `status` | 상태, 설치본의 `installedRelease`, 토큰을 제외한 잠금 소유자·지문을 조회한다. |
 | `start <sessionId>` | `{version:1, runId, requested, completed:0, stage:"selection"}`을 전달한다. 설치본의 릴리스를 `hansamRelease`로 기록한다. |
 | `resume <sessionId> <runId>` | 기존 미완료 실행과 소유 잠금을 얻는다. |
 | `dispatch <token>` | `{evidence, roundLaunch?}`를 전달한다. 설치본·진입 Skill·워크플로 경로, 상태를 소유하는 `project`, 실행할 `worktree`, `release`를 담은 일회성 인계와 프롬프트를 반환한다. |

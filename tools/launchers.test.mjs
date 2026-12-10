@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -138,6 +138,7 @@ test('Codex Reviewer disables MCP before passing input under read-only permissio
     },
     check(_exe, args) {
       assert.ok(args.includes(':read-only') && args.includes("approval_policy='never'"));
+      assert.ok(args.includes('project_doc_max_bytes=0'), 'installed AGENTS.md is not a project instruction');
       return 'HANSAM_READ_ONLY\n';
     },
     run(_exe, args, options) {
@@ -191,8 +192,14 @@ test('Claude round launcher runs in the executing worktree, not the installation
   try {
     const worktree = join(directory, 'work tree');
     mkdirSync(worktree);
+    const git = (cwd) => execFileSync('git', ['init', '-q'], { cwd, windowsHide: true });
+    git(worktree);
+    const other = join(directory, 'other repository');
+    mkdirSync(other);
+    git(other);
+    const release = JSON.parse(readFileSync(join(installRoot, '.claude-plugin', 'plugin.json'), 'utf8')).version;
     const dispatch = {
-      runId: 'run', prompt: 'prompt', installRoot, release: '3.0.0', project: worktree, worktree,
+      runId: 'run', prompt: 'prompt', installRoot, release, project: worktree, worktree,
       entrySkill: join(installRoot, '.agents', 'skills', 'hansam', 'SKILL.md'),
       workflow: join(installRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md'),
       roundDispatch: { id: 'dispatch', number: 1, claimedBy: null },
@@ -209,6 +216,8 @@ test('Claude round launcher runs in the executing worktree, not the installation
       { ...dispatch, entrySkill: join(directory, 'SKILL.md') },
       { ...dispatch, worktree: join(directory, 'missing') },
       { ...dispatch, release: undefined },
+      { ...dispatch, release: '0.0.0-other' },
+      { ...dispatch, project: other },
       { ...dispatch, worktree: undefined },
     ]) {
       body = JSON.parse(run(broken).stdout);

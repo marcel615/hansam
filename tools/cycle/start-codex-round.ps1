@@ -29,6 +29,21 @@ if (-not (Test-Path -LiteralPath $Dispatch.worktree -PathType Container)) {
     throw 'The dispatch worktree is not a directory.'
 }
 $worktree = (Resolve-Path -LiteralPath $Dispatch.worktree).ProviderPath
+if (-not (Test-Path -LiteralPath $Dispatch.project -PathType Container)) {
+    throw 'The dispatch project is not a directory.'
+}
+$manifest = Get-Content -Raw -LiteralPath (Join-Path $installRoot '.claude-plugin/plugin.json') | ConvertFrom-Json
+if ($Dispatch.release -ne $manifest.version) {
+    throw 'The dispatch release differs from this installation; use the starting release.'
+}
+function Get-GitCommonDirectory([string] $Directory) {
+    $common = git -C $Directory rev-parse --path-format=absolute --git-common-dir
+    if ($LASTEXITCODE -ne 0 -or -not $common) { throw 'The dispatch worktree and project must be Git worktrees.' }
+    return (Resolve-Path -LiteralPath $common).ProviderPath
+}
+if ((Get-GitCommonDirectory $worktree) -ne (Get-GitCommonDirectory $Dispatch.project)) {
+    throw 'The dispatch worktree and project belong to different repositories.'
+}
 if ($AdditionalProjectRoot -and -not [IO.Path]::IsPathFullyQualified($AdditionalProjectRoot)) {
     throw 'The additional project must use an approved absolute path.'
 }
