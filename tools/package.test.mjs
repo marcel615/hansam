@@ -107,5 +107,8 @@ test('the clean installation needs no npm install and no Git metadata', async (t
 
   assert.equal(JSON.stringify(await readYaml(join(install, '.claude-plugin', 'marketplace.json'))).includes('hansam'), true);
   assert.equal(readFileSync(join(root, 'tools', 'vendor', 'yaml', 'LICENSE'), 'utf8').includes('ISC'), true);
-  assert.equal(json('tools/vendor/yaml/package.json').version, '2.8.3');
+  const vendored = json('tools/vendor/yaml/package.json');
+  assert.equal(vendored.version, '2.8.3');
+  assert.equal(vendored.resolved, `https://registry.npmjs.org/yaml/-/yaml-${vendored.version}.tgz`);
+  assert.match(vendored.integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
 });

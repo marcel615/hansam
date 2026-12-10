@@ -71,8 +71,10 @@ const request = { evidence: '사용자 요청 · 예제 프로젝트 사이클 2
 test('independent sessions complete exactly one round each on the same run', async (t) => {
   const { primary, worktree } = fixture(t, { linked: true });
   const { lock } = ok(primary, ['start', 'manager'], cycle('batch', { requested: 2 }));
-  const first = ok(primary, ['dispatch', lock.token], request);
+  // The first round is handed to the linked worktree; the state stays in the primary worktree.
+  const first = ok(worktree, ['dispatch', lock.token], request);
   assert.equal(first.roundDispatch.number, 1);
+  assert.equal(first.roundDispatch.worktree, realpathSync.native(worktree));
   assert.match(first.prompt, /사이클 2회 시작/);
   const handoff = JSON.parse(first.prompt.split('\n').at(-1));
   const installRoot = realpathSync.native(join(dirname(cli), '../../../../..'));
@@ -80,7 +82,7 @@ test('independent sessions complete exactly one round each on the same run', asy
   assert.equal(first.installRoot, installRoot);
   assert.equal(handoff.installRoot, installRoot);
   assert.equal(handoff.project, realpathSync.native(primary));
-  assert.equal(handoff.worktree, realpathSync.native(primary));
+  assert.equal(handoff.worktree, realpathSync.native(worktree));
   assert.equal(handoff.release, release);
   assert.equal(first.release, release);
   assert.equal(handoff.entrySkill, join(installRoot, '.agents', 'skills', 'hansam', 'SKILL.md'));
@@ -91,27 +93,37 @@ test('independent sessions complete exactly one round each on the same run', asy
   assert.match(readFileSync(handoff.workflow, 'utf8'), /## 독립 회차 실행/);
   rejected(primary, ['save', lock.token], /active round session/, { completed: 1 });
   ok(primary, ['release', lock.token]);
-  rejected(primary, ['claim', 'manager', 'batch', first.roundDispatch.id], /managing session/);
+  rejected(worktree, ['claim', 'manager', 'batch', first.roundDispatch.id], /managing session/);
+  // Another checkout of the same repository cannot consume the handoff.
+  rejected(primary, ['claim', 'wrong-checkout', 'batch', first.roundDispatch.id], /handed off for the worktree/);
+  assert.equal(ok(primary, ['status']).lock, null);
 
   const claims = await Promise.all(['first-a', 'first-b'].map((id) =>
     compete(worktree, ['claim', id, 'batch', first.roundDispatch.id])));
   const winners = claims.filter((claim) => claim.result);
   assert.equal(winners.length, 1);
   const firstLock = winners[0].result.lock;
-  rejected(primary, ['dispatch', firstLock.token], /cannot dispatch/, request);
-  rejected(primary, ['save', firstLock.token], /completed round/, { completed: 2, stage: 'complete' });
-  ok(primary, ['save', firstLock.token], { completed: 1, stage: 'round-boundary' });
-  ok(primary, ['release', firstLock.token]);
+  rejected(worktree, ['dispatch', firstLock.token], /cannot dispatch/, request);
+  rejected(primary, ['save', firstLock.token], /handed off for the worktree/, { completed: 1, stage: 'round-boundary' });
+  rejected(worktree, ['save', firstLock.token], /completed round/, { completed: 2, stage: 'complete' });
+  ok(worktree, ['save', firstLock.token], { completed: 1, stage: 'round-boundary' });
+  ok(worktree, ['release', firstLock.token]);
 
   const resumed = ok(primary, ['resume', 'manager', 'batch']);
   const second = ok(primary, ['dispatch', resumed.lock.token], request);
   ok(primary, ['release', resumed.lock.token]);
   assert.equal(second.roundDispatch.number, 2);
+  assert.equal(second.roundDispatch.worktree, realpathSync.native(primary));
   rejected(primary, ['claim', 'late-first', 'batch', first.roundDispatch.id], /stale/);
-  const worker = ok(worktree, ['claim', 'second', 'batch', second.roundDispatch.id]);
+  rejected(worktree, ['claim', 'second', 'batch', second.roundDispatch.id], /handed off for the worktree/);
+  const worker = ok(primary, ['claim', 'second', 'batch', second.roundDispatch.id]);
   assert.equal(worker.state.stage, 'selection');
-  ok(primary, ['save', worker.lock.token], { completed: 2, stage: 'complete' });
   ok(primary, ['release', worker.lock.token]);
+  // An interrupted round session resumes only from the worktree it was handed.
+  rejected(worktree, ['resume', 'second', 'batch'], /handed off for the worktree/);
+  const again = ok(primary, ['resume', 'second', 'batch']);
+  ok(primary, ['save', again.lock.token], { completed: 2, stage: 'complete' });
+  ok(primary, ['release', again.lock.token]);
   const { state, lock: remainingLock } = ok(primary, ['status']);
   assert.equal(remainingLock, null);
   assert.equal(state.completed, 2);
@@ -435,11 +447,16 @@ test('a run keeps its starting Hansam release and other releases cannot continue
 test('an unfinished run without a recorded release is left to the release that started it', (t) => {
   const { primary, stateDir, statePath } = fixture(t);
   mkdirSync(stateDir);
-  writeFileSync(statePath, JSON.stringify(cycle('legacy', { requested: 2 })));
+  // A v2 handoff has neither a release nor a worktree; the release message must still win.
+  writeFileSync(statePath, JSON.stringify(cycle('legacy', {
+    requested: 2, roundDispatch: { id: 'old', number: 1, issuedBy: 'manager', claimedBy: 'worker' },
+  })));
   const installed = installation(t, '3.0.0');
-  const result = viaInstall(installed, primary, ['resume', 'manager', 'legacy']);
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /no recorded Hansam release/);
+  for (const args of [['resume', 'worker', 'legacy'], ['claim', 'other', 'legacy', 'old']]) {
+    const result = viaInstall(installed, primary, args);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /no recorded Hansam release/);
+  }
   assert.equal(viaInstall(installed, primary, ['status']).status, 0);
   assert.equal(existsSync(join(stateDir, 'project-cycle.lock')), false);
 });

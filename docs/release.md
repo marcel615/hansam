@@ -26,7 +26,7 @@ codex plugin marketplace upgrade && codex plugin add hansam@hansam
 
 ## 시작 버전 복구
 
-진행 중인 사이클은 시작한 릴리스를 `hansamRelease`로 기록한다. 갱신으로 설치본이 바뀌면 상태 CLI가 `resume`·`claim`·`dispatch`·`save`를 거절하고 `status`는 `installedRelease`와 함께 조회된다. 시작 릴리스로 되돌려 마무리한다.
+진행 중인 사이클은 시작한 릴리스를 `hansamRelease`로 기록한다. 갱신으로 설치본이 바뀌면 상태 CLI가 상태를 진행시키는 `resume`·`claim`·`dispatch`·`save`를 거절한다. `status`(`installedRelease` 포함)와 잠금을 다루는 `release`·`recover`는 허용되며, `recover`로 잠금을 인수해도 이어서 진행하려면 시작 릴리스가 필요하다. 시작 릴리스로 되돌려 마무리한다.
 
 ```text
 claude plugin marketplace remove hansam

@@ -274,6 +274,12 @@ function start(paths, sessionId, state) {
   }
 }
 
+function assertRoundWorktree(paths, round) {
+  if (round?.worktree !== paths.worktree) {
+    fail(`This round was handed off for the worktree ${round?.worktree}; run the state command from that worktree`);
+  }
+}
+
 function resume(paths, sessionId, runId) {
   const lock = acquire(paths, runId, sessionId);
   try {
@@ -282,6 +288,7 @@ function resume(paths, sessionId, runId) {
       fail('No unfinished state matches this runId');
     }
     assertRelease(state);
+    if (state.roundDispatch?.claimedBy === sessionId) assertRoundWorktree(paths, state.roundDispatch);
     return { lock, state };
   } catch (error) {
     release(paths, lock.token);
@@ -307,6 +314,7 @@ function dispatch(paths, token, request) {
 
   const roundDispatch = {
     id: randomUUID(), number: state.completed + 1, issuedBy: lock.sessionId, claimedBy: null,
+    worktree: paths.worktree,
   };
   const entrySkill = join(installRoot, '.agents', 'skills', 'hansam', 'SKILL.md');
   const workflow = join(installRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md');
@@ -342,6 +350,7 @@ function claim(paths, sessionId, runId, dispatchId) {
         || roundDispatch.claimedBy !== null || roundDispatch.issuedBy === sessionId) {
       fail('Dispatch is stale, already claimed, or belongs to the managing session');
     }
+    assertRoundWorktree(paths, roundDispatch);
     const claimed = {
       ...state,
       stage: state.stage === 'round-boundary' ? 'selection' : state.stage,
@@ -392,6 +401,7 @@ function save(paths, token, patch) {
     if (lock.sessionId !== claimedBy || current.completed >= number) {
       fail('Only the active round session can save cycle progress');
     }
+    assertRoundWorktree(paths, current.roundDispatch);
     if (state.completed > number
         || (state.completed === number && (state.pendingOperation != null
           || state.stage !== (number === state.requested ? 'complete' : 'round-boundary')))

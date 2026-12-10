@@ -5,5 +5,5 @@
 - 변경은 main에서 만든 작업 브랜치와 PR로 제안하고 머지는 사용자가 한다. 별도 worktree는 선택이다. 정식 릴리스와 `release` 브랜치·태그·GitHub Release는 [릴리스 절차](docs/release.md)에 따라 사용자 승인 후에만 만든다.
 - main의 미릴리스 변경이 설치본에 들어가지 않는다. 설치·갱신 경로(`release`)와 개발 원본(main)을 혼동하지 않는다.
 - Skill·문서·도구는 설치본 루트를 읽기 전용으로 쓴다. 상태, 사용자 설정, 대상 프로젝트 변경, 외부 도구 설치를 설치본이나 이 저장소에 만들지 않는다.
-- 도구와 문서를 바꾸면 `node --test "tools/*.test.mjs" ".agents/skills/**/*.test.mjs"`로 기존 테스트와 [배포 구성 검사](tools/package.test.mjs)를 실행한다. 내부 라이브러리는 [tools/vendor](tools/vendor)에 고정 버전으로 포함하며 갱신 시 원본의 해당 릴리스와 LICENSE를 함께 교체한다.
+- 도구와 문서를 바꾸면 `node --test "tools/*.test.mjs" ".agents/skills/**/*.test.mjs"`로 기존 테스트와 [배포 구성 검사](tools/package.test.mjs)를 실행한다. 내부 라이브러리는 [tools/vendor](tools/vendor)에 고정 버전으로 포함한다. 갱신은 `npm pack`으로 받은 tarball의 SHA-512를 레지스트리 integrity와 대조하고 `dist`·LICENSE를 교체한 뒤 [메타데이터](tools/vendor/yaml/package.json)의 version·resolved·integrity를 함께 고친다.
 - Skill 호출 정책(`disable-model-invocation`, `agents/openai.yaml`)과 진입 Skill의 이름은 일반 사용 분리와 독립 회차 인계가 의존하는 계약이다. 변경하면 두 호스트에서 다시 확인한다.
