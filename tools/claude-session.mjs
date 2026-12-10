@@ -100,5 +100,8 @@ export async function runClaudeSession(executable, args, {
     model: assistantModel ?? initialized.model ?? null,
     summary: result.result,
     permissionDenials: Array.isArray(result.permission_denials) ? result.permission_denials.length : null,
+    // Tool names only: the denied commands and their arguments stay in the session transcript.
+    deniedTools: Array.isArray(result.permission_denials)
+      ? [...new Set(result.permission_denials.map((denial) => denial?.tool_name).filter((name) => typeof name === 'string'))] : null,
   };
 }

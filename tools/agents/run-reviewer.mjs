@@ -45,21 +45,53 @@ function disabledServer(server) {
   return ['-c', 'mcp_servers.' + server.name + '={enabled=false,' + transport[server.transport.type] + '}'];
 }
 
-// The sandbox must answer and also read what the Reviewer needs: the role document and the project tree.
-const probeCommands = process.platform === 'win32'
-  ? { echo: ['cmd.exe', '/d', '/c', 'echo HANSAM_READ_ONLY'], role: ['cmd.exe', '/d', '/c', String.raw`type docs\agent-roles\reviewer.md`],
-    project: ['cmd.exe', '/d', '/c', 'dir /a /b'] }
-  : { echo: ['/bin/echo', 'HANSAM_READ_ONLY'], role: ['/bin/cat', 'docs/agent-roles/reviewer.md'], project: ['/bin/ls', '-A'] };
+// Codex runs the Reviewer's commands through a PowerShell tool on Windows, starting in the installation. Probe that
+// same shell and working directory: the role document by relative path, the project by absolute path.
+const probeShells = process.platform === 'win32' ? ['pwsh.exe', 'powershell.exe'] : ['/bin/sh'];
 
+function probeCommand(shell, project) {
+  if (process.platform !== 'win32') {
+    return [shell, '-c', 'echo HANSAM_READ_ONLY; test -s docs/agent-roles/reviewer.md && echo ROLE_OK; '
+      + 'test -n "$(ls -A "$1")" && echo PROJECT_OK', 'sh', project];
+  }
+  const quoted = "'" + project.replaceAll("'", "''") + "'";
+  return [shell, '-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
+    "'HANSAM_READ_ONLY'; if ((Get-Content -Raw -LiteralPath 'docs/agent-roles/reviewer.md').Length -gt 0) { 'ROLE_OK' }; "
+    + 'if (@(Get-ChildItem -Force -Name -LiteralPath ' + quoted + ').Count -gt 0) { \'PROJECT_OK\' }'];
+}
+
+// The sandbox must start the Reviewer's shell and read what the Reviewer needs. This is a precondition only:
+// the review run itself must still show that the role document and the project were read.
 function probeSandbox(check, executable, options, project) {
-  const run = (command, cwd) => check(executable, [...options, 'sandbox', '--include-managed-config',
-    '--permission-profile', ':read-only', '--', ...command], cwd);
-  if (run(probeCommands.echo, installRoot).trim() !== 'HANSAM_READ_ONLY') {
-    throw new CliFailure('permissions', 'Codex did not confirm the read-only sandbox probe.');
+  let failure;
+  for (const shell of probeShells) {
+    let output;
+    try {
+      output = check(executable, [...options, 'sandbox', '--include-managed-config',
+        '--permission-profile', ':read-only', '--', ...probeCommand(shell, project)], installRoot);
+    } catch (error) {
+      failure = error;
+      continue;
+    }
+    const lines = output.split(/\r?\n/).map((line) => line.trim());
+    if (['HANSAM_READ_ONLY', 'ROLE_OK', 'PROJECT_OK'].every((marker) => lines.includes(marker))) return shell;
+    failure = new CliFailure('permissions', 'The Codex sandbox could not read the role document or the project.');
   }
-  if (!run(probeCommands.role, installRoot).trim() || !run(probeCommands.project, project).trim()) {
-    throw new CliFailure('permissions', 'The Codex sandbox could not read the role document or the project.');
-  }
+  throw failure;
+}
+
+const comparable = (value) => String(value).replaceAll('\\', '/').toLowerCase();
+
+// Commands the model actually ran, from the event stream (not from its own report). A blocked command has no exit code 0.
+function readEvidence(commands, project) {
+  const succeeded = commands.filter(({ exit_code: code }) => code === 0).map(({ command }) => comparable(command));
+  const where = comparable(project);
+  return {
+    roleRead: succeeded.some((command) => command.includes('reviewer.md')),
+    projectRead: succeeded.some((command) => command.includes(where)),
+    commandsSucceeded: succeeded.length,
+    commandsRejected: commands.length - succeeded.length,
+  };
 }
 
 // windowsMxc: true or false is used as given; on Windows, undefined tries the default sandbox first and then MXC.
@@ -74,6 +106,7 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc, {
   const attempts = windowsMxc === undefined && process.platform === 'win32' ? [false, true] : [windowsMxc === true];
   let options;
   let mxc;
+  let shell;
   let probeFailure;
   for (const useMxc of attempts) {
     const candidate = [...baseOptions, ...(useMxc ? ['-c', "windows.sandbox='mxc'"] : [])];
@@ -83,7 +116,7 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc, {
       throw new CliFailure('permissions', 'Codex still reports active MCP servers.');
     }
     try {
-      probeSandbox(check, executable, candidate, project);
+      shell = probeSandbox(check, executable, candidate, project);
     } catch (error) {
       probeFailure = error;
       continue;
@@ -102,6 +135,7 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc, {
   let completed = false;
   let failed = false;
   let body;
+  const commands = [];
   // The installation may be a plain directory without Git metadata; the sandbox stays read-only.
   await run(executable, [...options, 'exec', '--ignore-user-config', '--ephemeral', '--strict-config',
     '--skip-git-repo-check', '--sandbox', 'read-only', '--json', ...modelArgs, '-'], {
@@ -112,6 +146,8 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc, {
         ready();
       } else if (event.type === 'item.completed' && event.item?.type === 'agent_message') {
         body = event.item.text;
+      } else if (event.type === 'item.completed' && event.item?.type === 'command_execution') {
+        commands.push({ command: event.item.command, exit_code: event.item.exit_code });
       } else if (event.type === 'turn.completed') {
         completed = true;
       } else if (event.type === 'turn.failed' || event.type === 'error') {
@@ -123,8 +159,16 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc, {
   if (!sessionId || failed || !completed || typeof body !== 'string' || !body.trim()) {
     throw new CliFailure('result', 'Codex exited without a completed review.');
   }
-  return { model: model ?? null, review: body, sandbox: mxc ? 'mxc' : 'default', readProbe: 'passed',
-    effortRequested: config.effort ?? null, effortApplied: null };
+  // Exit 0 and a passed probe do not make a full review. Without a successful read of the role document and
+  // the project in this run the result would rest on the supplied diff alone, so it is reported as a failure.
+  const evidence = readEvidence(commands, project);
+  if (!evidence.roleRead || !evidence.projectRead) {
+    throw new CliFailure('evidence', 'Codex did not read the role document and the project in the review run '
+      + '(' + evidence.commandsSucceeded + ' commands succeeded, ' + evidence.commandsRejected + ' rejected); '
+      + 'the result is not a full independent review.');
+  }
+  return { model: model ?? null, review: body, sandbox: mxc ? 'mxc' : 'default', readProbe: 'passed', probeShell: shell,
+    readEvidence: evidence, effortRequested: config.effort ?? null, effortApplied: null };
 }
 
 export async function reviewWithClaude(executable, config, project, prompt, run = runClaudeSession) {

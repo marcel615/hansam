@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { readReviewerConfig } from './agents/read-agent-config.mjs';
 import { reviewWithClaude, reviewWithCodex } from './agents/run-reviewer.mjs';
 import { installReadRule, runClaudeSession } from './claude-session.mjs';
-import { resolveCli } from './cli-process.mjs';
+import { CliFailure, resolveCli } from './cli-process.mjs';
 
 const testSession = '10000000-0000-4000-8000-000000000001';
 
@@ -103,7 +103,7 @@ function runFixture(behavior) {
       'emit({type:"result",subtype:"success",session_id,is_error:false,result:"이전 결과",permission_denials:[]});',
       'setTimeout(()=>{',
       'if(scenario==="exit-error") process.exit(5);',
-      'emit({type:"result",subtype:scenario==="result-error"?"error_during_execution":"success",session_id,is_error:scenario==="result-error",result:"최종 결과",permission_denials:[{}]});',
+      'emit({type:"result",subtype:scenario==="result-error"?"error_during_execution":"success",session_id,is_error:scenario==="result-error",result:"최종 결과",permission_denials:[{tool_name:"Bash",tool_input:{command:"secret"}},{tool_name:"Bash"},{}]});',
       '},30);',
       '}});',
     ].join('\n');
@@ -122,7 +122,7 @@ test('Claude round preserves init identity, model alias and the last result afte
     ...claudeOptions, onStart: ({ session_id }) => starts.push(session_id),
   }, runFixture('normal'));
   assert.deepEqual(starts, [testSession]);
-  assert.deepEqual(result, { model: 'claude-test', summary: '최종 결과', permissionDenials: 1 });
+  assert.deepEqual(result, { model: 'claude-test', summary: '최종 결과', permissionDenials: 3, deniedTools: ['Bash'] });
   for (const [scenario, reason] of [
     ['wrong-mode', /permission mode/], ['wrong-id', /session ID/],
     ['exit-error', /exited unsuccessfully/], ['result-error', /successful final result/],
@@ -155,6 +155,23 @@ test('Claude Reviewer gates the payload on settings and MCP, then checks actual 
   assert.deepEqual(review, { model: 'claude-test', review: '최종 결과', effortRequested: 'high', effortApplied: null });
 });
 
+const installation = realpathSync.native(fileURLToPath(new URL('../', import.meta.url)));
+const probeShell = process.platform === 'win32' ? 'pwsh.exe' : '/bin/sh';
+const probeOutput = 'HANSAM_READ_ONLY\nROLE_OK\nPROJECT_OK\n';
+// What the Codex JSON stream reports for commands the model ran: only exit code 0 counts as a successful read.
+const reads = (project, exitCode = 0) => [
+  { command: 'Get-Content ' + project + '/docs/agent-roles/reviewer.md', exit_code: exitCode },
+  { command: 'git -C ' + project + ' diff', exit_code: exitCode },
+];
+const codexEvents = (commands, text = 'reviewed') => ({
+  run(_exe, _args, options) {
+    options.onEvent({ type: 'thread.started', thread_id: 'real-thread' }, { ready() {} });
+    for (const item of commands) options.onEvent({ type: 'item.completed', item: { type: 'command_execution', ...item } }, {});
+    options.onEvent({ type: 'item.completed', item: { type: 'agent_message', text } }, {});
+    options.onEvent({ type: 'turn.completed' }, {});
+  },
+});
+
 test('Codex Reviewer disables MCP before passing input under read-only permissions', async () => {
   let mcpQueries = 0;
   const server = { name: 'local', enabled: true, transport: { type: 'stdio' } };
@@ -167,21 +184,20 @@ test('Codex Reviewer disables MCP before passing input under read-only permissio
     check(_exe, args) {
       assert.ok(args.includes(':read-only') && args.includes("approval_policy='never'"));
       assert.ok(args.includes('project_doc_max_bytes=0'), 'installed AGENTS.md is not a project instruction');
-      return 'HANSAM_READ_ONLY\n';
+      return probeOutput;
     },
     run(_exe, args, options) {
       assert.equal(mcpQueries, 2);
       assert.equal(options.input, 'review');
+      assert.equal(options.cwd, installation);
       assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
       assert.ok(args.includes('multi_agent_v2') && args.includes('--ignore-user-config'));
       assert.ok(args.includes('--skip-git-repo-check'), 'the installation may have no Git metadata');
-      const io = { ready() {} };
-      options.onEvent({ type: 'thread.started', thread_id: 'real-thread' }, io);
-      options.onEvent({ type: 'item.completed', item: { type: 'agent_message', text: 'reviewed' } }, io);
-      options.onEvent({ type: 'turn.completed' }, io);
+      codexEvents(reads(installation)).run(_exe, args, options);
     },
   });
-  assert.deepEqual(result, { model: null, review: 'reviewed', sandbox: 'default', readProbe: 'passed',
+  assert.deepEqual(result, { model: null, review: 'reviewed', sandbox: 'default', readProbe: 'passed', probeShell,
+    readEvidence: { roleRead: true, projectRead: true, commandsSucceeded: 2, commandsRejected: 0 },
     effortRequested: 'high', effortApplied: null });
 
   await assert.rejects(reviewWithCodex('codex', {}, 'review', false, {
@@ -190,7 +206,7 @@ test('Codex Reviewer disables MCP before passing input under read-only permissio
   }), /still reports active/);
   await assert.rejects(reviewWithCodex('codex', {}, 'review', false, {
     listServers: () => [],
-    check: () => 'HANSAM_READ_ONLY',
+    check: () => probeOutput,
     run(_exe, _args, options) {
       options.onEvent({ type: 'thread.started', thread_id: 'real-thread' }, { ready() {} });
       options.onEvent({ type: 'turn.failed' }, {});
@@ -198,45 +214,67 @@ test('Codex Reviewer disables MCP before passing input under read-only permissio
   }), /completed review/);
 });
 
-test('Codex Reviewer confirms the sandbox can read the role and project, and picks MXC only when needed', async () => {
+test('Codex Reviewer probes the Reviewer shell in the installation and picks MXC only when needed', async () => {
   const noMcp = { listServers: () => [] };
-  const events = {
-    run(_exe, _args, options) {
-      options.onEvent({ type: 'thread.started', thread_id: 'real-thread' }, { ready() {} });
-      options.onEvent({ type: 'item.completed', item: { type: 'agent_message', text: 'reviewed' } }, {});
-      options.onEvent({ type: 'turn.completed' }, {});
-    },
-  };
-  // Without MXC the sandbox answers but cannot read; only MXC returns file content.
-  const mxcOnly = (_exe, args) => {
-    if (/HANSAM_READ_ONLY/.test(args.slice(args.indexOf('--') + 1).join(' '))) return 'HANSAM_READ_ONLY\n';
-    return args.includes("windows.sandbox='mxc'") ? 'content\n' : '';
-  };
+  const project = process.cwd();
+  const events = codexEvents(reads(project));
+  // Without MXC the sandbox starts the shell but cannot read; only MXC returns file content.
+  const mxcOnly = (_exe, args) => (args.includes("windows.sandbox='mxc'") ? probeOutput : 'HANSAM_READ_ONLY\n');
   await assert.rejects(reviewWithCodex('codex', {}, 'review', false, {
-    ...noMcp, project: process.cwd(), check: mxcOnly, run: () => assert.fail('the model is not called'),
+    ...noMcp, project, check: mxcOnly, run: () => assert.fail('the model is not called'),
   }), /could not read the role document or the project/);
 
   const probed = [];
   const recording = (executable, args, cwd) => {
-    probed.push({ mxc: args.includes("windows.sandbox='mxc'"), cwd });
+    probed.push({ mxc: args.includes("windows.sandbox='mxc'"), cwd, command: args.slice(args.indexOf('--') + 1) });
     return mxcOnly(executable, args);
   };
-  const forced = await reviewWithCodex('codex', {}, 'review', true, {
-    ...noMcp, ...events, project: process.cwd(), check: recording,
-  });
+  const forced = await reviewWithCodex('codex', {}, 'review', true, { ...noMcp, ...events, project, check: recording });
   assert.equal(forced.sandbox, 'mxc');
   assert.equal(forced.readProbe, 'passed');
-  assert.ok(probed.length >= 3 && probed.every(({ mxc }) => mxc));
-  assert.ok(probed.some(({ cwd }) => cwd === process.cwd()), 'the project is read from the project directory');
+  assert.ok(probed.length === 1 && probed[0].mxc);
+  assert.equal(probed[0].cwd, installation, 'the probe starts where the review does');
+  assert.equal(probed[0].command[0], probeShell, 'the probe uses the shell of the Reviewer, not cmd.exe');
+  assert.ok(probed[0].command.join(' ').includes(process.platform === 'win32' ? project : 'PROJECT_OK'));
 
   if (process.platform === 'win32') {
     probed.length = 0;
-    const auto = await reviewWithCodex('codex', {}, 'review', undefined, {
-      ...noMcp, ...events, project: process.cwd(), check: recording,
-    });
+    const auto = await reviewWithCodex('codex', {}, 'review', undefined, { ...noMcp, ...events, project, check: recording });
     assert.equal(auto.sandbox, 'mxc');
     assert.equal(probed[0].mxc, false, 'the default sandbox is tried first');
+
+    // pwsh is not startable in the sandbox, Windows PowerShell is.
+    const shells = [];
+    const fallback = await reviewWithCodex('codex', {}, 'review', false, {
+      ...noMcp, ...events, project,
+      check(_exe, args) {
+        const shell = args[args.indexOf('--') + 1];
+        shells.push(shell);
+        if (shell === 'pwsh.exe') throw new CliFailure('permissions', 'denied');
+        return probeOutput;
+      },
+    });
+    assert.deepEqual(shells, ['pwsh.exe', 'powershell.exe']);
+    assert.equal(fallback.probeShell, 'powershell.exe');
   }
+});
+
+test('Codex Reviewer exit 0 is not a full review unless the role document and the project were read in the run', async () => {
+  const options = (commands) => ({ listServers: () => [], check: () => probeOutput, project: installation, ...codexEvents(commands) });
+  // Every read and git command was rejected, as in a blocked execution policy: only the supplied diff remains.
+  await assert.rejects(reviewWithCodex('codex', {}, 'review', false, options(reads(installation, null))),
+    (error) => error instanceof CliFailure && error.stage === 'evidence' && /not a full independent review/.test(error.message));
+  await assert.rejects(reviewWithCodex('codex', {}, 'review', false, options([])), /not a full independent review/);
+  // The role document was read, the project was not.
+  const project = join(installation, 'unrelated');
+  await assert.rejects(reviewWithCodex('codex', {}, 'review', false, {
+    ...options([{ command: 'type docs/agent-roles/reviewer.md', exit_code: 0 }]), project,
+  }), /not a full independent review/);
+  const complete = await reviewWithCodex('codex', {}, 'review', false, {
+    ...options([{ command: 'type docs/agent-roles/reviewer.md', exit_code: 0 },
+      { command: 'git -C ' + project + ' diff', exit_code: 0 }, { command: 'rg x', exit_code: 1 }]), project,
+  });
+  assert.deepEqual(complete.readEvidence, { roleRead: true, projectRead: true, commandsSucceeded: 2, commandsRejected: 1 });
 });
 
 test('launcher entry points return a single sanitized error JSON for invalid requests', () => {
