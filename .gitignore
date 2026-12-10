@@ -4,3 +4,6 @@
 .idea/
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+# 이전 버전이 설치하던 공식 Skill의 로컬 사본. 이제 사용자 범위에 설치한다.
+/.agents/skills/chrome-devtools-cli/
+/.agents/skills/playwright-cli/
