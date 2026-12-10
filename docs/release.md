@@ -42,12 +42,25 @@ Claude Code는 이전 버전 캐시를 한동안 보존하고 Codex는 갱신 �
 
 ## 릴리스 절차
 
-릴리스는 사용자 승인 후에만 한다. `release`에 새 커밋을 올릴 때는 내용이 같은 핫픽스여도 `version`을 반드시 올린다. 상태 CLI의 릴리스 확인이 버전 문자열에 의존하기 때문이다.
+릴리스는 사용자가 GitHub Actions의 **Release** 워크플로를 main에서 수동 실행하고 `version`에 `X.Y.Z`를 입력하는 것으로 승인한다. AI는 이 워크플로를 실행하지 않는다. main의 `plugin.json`은 릴리스 사이에 마지막 릴리스 버전이나 `-dev`를 가질 수 있고, 워크플로가 입력 버전으로 바꾼다. 버전 변경만을 위한 PR과 릴리스 뒤 `-dev` 전환은 없다.
 
-1. 작업 브랜치와 PR로 `plugin.json`의 `version`을 `X.Y.Z`로 올리고 변경 내용과 이전 안내를 README에 반영한 뒤 사용자 머지로 main에 반영한다.
-2. 그 main 커밋에서 `node --test "tools/*.test.mjs" ".agents/skills/**/*.test.mjs"`, `claude plugin validate --strict`를 실행한다. 릴리스될 커밋과 같은 커밋을 가리키는 임시 브랜치를 마켓플레이스 참조로 지정해 깨끗한 두 CLI에서 설치·갱신을 확인하고 임시 브랜치를 지운다. 후보를 위해 파일을 바꾸지 않는다.
-3. 같은 커밋에 `vX.Y.Z` 태그와 GitHub Release를 만들고 `release`를 그 커밋으로 이동한다. `release`의 `plugin.json` `version`, 태그와 GitHub Release의 버전이 같은지 확인한다.
-4. 깨끗한 환경에서 `release` 설치와 이전 릴리스에서의 갱신을 다시 확인한다.
-5. 별도 PR로 main의 `version`을 다음 개발 버전(`X.Y.(Z+1)-dev`)으로 되돌린다. 되돌리지 않으면 main 설치본과 `release` 설치본이 같은 버전 문자열을 갖는다.
+워크플로([release.yml](../.github/workflows/release.yml), [release.mjs](../tools/release.mjs))는 다음 순서로 진행한다. 3단계 전에 실패하면 원격은 바뀌지 않는다.
+
+1. main에서만 실행하고, 정상 `X.Y.Z` 형식이며 이미 쓴 태그와 이전 릴리스(`release`의 버전과 기존 `vX.Y.Z` 태그 중 최고 버전)보다 높은 버전만 받는다. `release`가 없으면 처음으로 만들고, 있으면 fast-forward로만 갱신한다.
+2. `plugin.json`의 `version`만 입력 버전으로 바꾼 커밋을 만든다. 이 커밋에서 `node --test "tools/*.test.mjs" ".agents/skills/**/*.test.mjs"`와 `claude plugin validate --strict`를 실행한다.
+3. 검증한 그 커밋을 `main`, `release`, `vX.Y.Z` 태그에 한 번의 원자적 push로 게시한다. 강제 push나 기존 태그 변경은 없고, 실행 중 main이 바뀌었거나 보호 규칙·태그 충돌이 있으면 셋 모두 게시되지 않는다. 같은 시점의 실행은 하나씩 순서대로 처리한다.
+4. 같은 태그로 GitHub Release를 만든다.
+
+main 푸시 권한은 `GITHUB_TOKEN`(`contents: write`)만 쓴다. main 보호 규칙이 이 push를 막으면 워크플로가 실패할 뿐이며, 규칙을 풀지 않는다. 보호 규칙에서 Actions의 예외를 허용할지는 저장소 관리자가 정한다.
+
+### 실패와 복구
+
+- 게시 전 실패(검증·버전·원자적 push 거절): 원격은 그대로다. 원인을 고치고 다시 실행한다.
+- 게시 뒤 GitHub Release만 실패: `main`, `release`, 태그는 이미 게시됐다. 로그의 안내대로 `gh release create vX.Y.Z --verify-tag --generate-notes`만 실행한다. 워크플로 재실행은 태그가 있어 거절된다.
+- 게시된 릴리스에 문제가 있으면 태그와 `release`를 되돌리지 말고 더 높은 버전을 새로 릴리스한다. `release`에 새 커밋을 올릴 때는 내용이 같은 핫픽스여도 `version`을 올린다. 상태 CLI의 릴리스 확인이 버전 문자열에 의존하기 때문이다.
+
+### Actions가 확인하지 않는 범위
+
+Actions는 자동 테스트와 Claude Code의 `plugin validate`만 실행한다. 두 호스트의 실제 인증·설치·갱신은 릴리스 직후 깨끗한 환경에서 위 설치·갱신 명령으로 사용자가 확인한다. 첫 정식 설치는 `release` 설치와 이전 릴리스에서의 갱신, 두 CLI의 플러그인 인식을 본다.
 
 릴리스 이후의 main 변경은 다음 릴리스까지 설치본에 반영되지 않는다.

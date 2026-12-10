@@ -1,0 +1,50 @@
+# 수동 실행(version 입력)이 릴리스 승인이다. docs/release.md 참고.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 릴리스 버전 (X.Y.Z)
+        required: true
+        type: string
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare release commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node tools/release.mjs prepare "$VERSION"
+      - name: Test and validate the release commit
+        run: |
+          node --test "tools/*.test.mjs" ".agents/skills/**/*.test.mjs"
+          npm install --global @anthropic-ai/claude-code
+          claude plugin validate --strict .
+      - name: Publish main, release and tag
+        run: node tools/release.mjs publish "$VERSION"
+      - name: Create GitHub Release
+        run: |
+          gh release create "v$VERSION" --verify-tag --title "Hansam v$VERSION" --generate-notes || {
+            echo "::error::main, release and v$VERSION are published but the GitHub Release is missing. Run: gh release create v$VERSION --verify-tag --generate-notes"
+            exit 1
+          }
