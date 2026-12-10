@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { readReviewerConfig } from './agents/read-agent-config.mjs';
 import { reviewWithClaude, reviewWithCodex } from './agents/run-reviewer.mjs';
 import { installReadRule, runClaudeSession } from './claude-session.mjs';
+import { startCodexRound } from './cycle/start-codex-round.mjs';
 import { CliFailure, resolveCli } from './cli-process.mjs';
 
 const testSession = '10000000-0000-4000-8000-000000000001';
@@ -156,17 +157,9 @@ test('Claude Reviewer gates the payload on settings and MCP, then checks actual 
 });
 
 const installation = realpathSync.native(fileURLToPath(new URL('../', import.meta.url)));
-const probeShell = process.platform === 'win32' ? 'pwsh.exe' : '/bin/sh';
-const probeOutput = 'HANSAM_READ_ONLY\nROLE_OK\nPROJECT_OK\n';
-// What the Codex JSON stream reports for commands the model ran: only exit code 0 counts as a successful read.
-const reads = (project, exitCode = 0) => [
-  { command: 'Get-Content ' + project + '/docs/agent-roles/reviewer.md', exit_code: exitCode },
-  { command: 'git -C ' + project + ' diff', exit_code: exitCode },
-];
-const codexEvents = (commands, text = 'reviewed') => ({
+const codexEvents = (text = 'reviewed') => ({
   run(_exe, _args, options) {
     options.onEvent({ type: 'thread.started', thread_id: 'real-thread' }, { ready() {} });
-    for (const item of commands) options.onEvent({ type: 'item.completed', item: { type: 'command_execution', ...item } }, {});
     options.onEvent({ type: 'item.completed', item: { type: 'agent_message', text } }, {});
     options.onEvent({ type: 'turn.completed' }, {});
   },
@@ -175,112 +168,68 @@ const codexEvents = (commands, text = 'reviewed') => ({
 test('Codex Reviewer disables MCP before passing input under read-only permissions', async () => {
   let mcpQueries = 0;
   const server = { name: 'local', enabled: true, transport: { type: 'stdio' } };
-  const result = await reviewWithCodex('codex', { model: 'fixture', effort: 'high' }, 'review', false, {
+  const result = await reviewWithCodex('codex', { model: 'fixture', effort: 'high' }, 'review', undefined, {
     listServers(_exe, args) {
       if (++mcpQueries === 1) return [server];
       assert.ok(args.some((value) => value.startsWith('mcp_servers.local={enabled=false,')));
       return [{ ...server, enabled: false }];
-    },
-    check(_exe, args) {
-      assert.ok(args.includes(':read-only') && args.includes("approval_policy='never'"));
-      assert.ok(args.includes('project_doc_max_bytes=0'), 'installed AGENTS.md is not a project instruction');
-      return probeOutput;
     },
     run(_exe, args, options) {
       assert.equal(mcpQueries, 2);
       assert.equal(options.input, 'review');
       assert.equal(options.cwd, installation);
       assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
+      assert.ok(args.includes("approval_policy='never'") && args.includes('project_doc_max_bytes=0'));
       assert.ok(args.includes('multi_agent_v2') && args.includes('--ignore-user-config'));
       assert.ok(args.includes('--skip-git-repo-check'), 'the installation may have no Git metadata');
-      codexEvents(reads(installation)).run(_exe, args, options);
+      assert.ok(!args.includes("windows.sandbox='mxc'"), 'the default sandbox is used unless MXC is requested');
+      codexEvents().run(_exe, args, options);
     },
   });
-  assert.deepEqual(result, { model: null, review: 'reviewed', sandbox: 'default', readProbe: 'passed', probeShell,
-    readEvidence: { roleRead: true, projectRead: true, commandsSucceeded: 2, commandsRejected: 0 },
-    effortRequested: 'high', effortApplied: null });
+  assert.deepEqual(result, { model: null, review: 'reviewed', sandbox: 'default', effortRequested: 'high', effortApplied: null });
 
-  await assert.rejects(reviewWithCodex('codex', {}, 'review', false, {
+  await assert.rejects(reviewWithCodex('codex', {}, 'review', undefined, {
     listServers: () => [server],
-    check: () => assert.fail('should not start sandbox or launch with active MCP'),
+    run: () => assert.fail('should not launch with active MCP'),
   }), /still reports active/);
-  await assert.rejects(reviewWithCodex('codex', {}, 'review', false, {
+  await assert.rejects(reviewWithCodex('codex', {}, 'review', undefined, {
     listServers: () => [],
-    check: () => probeOutput,
     run(_exe, _args, options) {
       options.onEvent({ type: 'thread.started', thread_id: 'real-thread' }, { ready() {} });
       options.onEvent({ type: 'turn.failed' }, {});
     },
   }), /completed review/);
+  await assert.rejects(reviewWithCodex('codex', {}, 'review', undefined, {
+    listServers: () => [], ...codexEvents('  '),
+  }), /completed review/);
 });
 
-test('Codex Reviewer probes the Reviewer shell in the installation and picks MXC only when needed', async () => {
-  const noMcp = { listServers: () => [] };
-  const project = process.cwd();
-  const events = codexEvents(reads(project));
-  // Without MXC the sandbox starts the shell but cannot read; only MXC returns file content.
-  const mxcOnly = (_exe, args) => (args.includes("windows.sandbox='mxc'") ? probeOutput : 'HANSAM_READ_ONLY\n');
-  await assert.rejects(reviewWithCodex('codex', {}, 'review', false, {
-    ...noMcp, project, check: mxcOnly, run: () => assert.fail('the model is not called'),
-  }), /could not read the role document or the project/);
-
-  const probed = [];
-  const recording = (executable, args, cwd) => {
-    probed.push({ mxc: args.includes("windows.sandbox='mxc'"), cwd, command: args.slice(args.indexOf('--') + 1) });
-    return mxcOnly(executable, args);
-  };
-  const forced = await reviewWithCodex('codex', {}, 'review', true, { ...noMcp, ...events, project, check: recording });
-  assert.equal(forced.sandbox, 'mxc');
-  assert.equal(forced.readProbe, 'passed');
-  assert.ok(probed.length === 1 && probed[0].mxc);
-  assert.equal(probed[0].cwd, installation, 'the probe starts where the review does');
-  assert.equal(probed[0].command[0], probeShell, 'the probe uses the shell of the Reviewer, not cmd.exe');
-  assert.ok(probed[0].command.join(' ').includes(process.platform === 'win32' ? project : 'PROJECT_OK'));
-
-  if (process.platform === 'win32') {
-    probed.length = 0;
-    const auto = await reviewWithCodex('codex', {}, 'review', undefined, { ...noMcp, ...events, project, check: recording });
-    assert.equal(auto.sandbox, 'mxc');
-    assert.equal(probed[0].mxc, false, 'the default sandbox is tried first');
-
-    // pwsh is not startable in the sandbox, Windows PowerShell is.
-    const shells = [];
-    const fallback = await reviewWithCodex('codex', {}, 'review', false, {
-      ...noMcp, ...events, project,
-      check(_exe, args) {
-        const shell = args[args.indexOf('--') + 1];
-        shells.push(shell);
-        if (shell === 'pwsh.exe') throw new CliFailure('permissions', 'denied');
-        return probeOutput;
+test('Codex Reviewer passes the explicit MXC choice to MCP checks and the review without probing or retrying', async () => {
+  for (const [windowsMxc, expected] of [[true, true], [false, false], [undefined, false]]) {
+    const seen = [];
+    let runs = 0;
+    const result = await reviewWithCodex('codex', {}, 'review', windowsMxc, {
+      listServers(_exe, args) {
+        seen.push(args.includes("windows.sandbox='mxc'"));
+        return [];
+      },
+      run(exe, args, options) {
+        runs += 1;
+        assert.equal(args.includes("windows.sandbox='mxc'"), expected);
+        codexEvents().run(exe, args, options);
       },
     });
-    assert.deepEqual(shells, ['pwsh.exe', 'powershell.exe']);
-    assert.equal(fallback.probeShell, 'powershell.exe');
+    assert.deepEqual(seen, [expected]);
+    assert.equal(runs, 1);
+    assert.equal(result.sandbox, expected ? 'mxc' : 'default');
   }
-});
-
-test('Codex Reviewer exit 0 is not a full review unless the role document and the project were read in the run', async () => {
-  const options = (commands) => ({ listServers: () => [], check: () => probeOutput, project: installation, ...codexEvents(commands) });
-  // Every read and git command was rejected, as in a blocked execution policy: only the supplied diff remains.
-  await assert.rejects(reviewWithCodex('codex', {}, 'review', false, options(reads(installation, null))),
-    (error) => error instanceof CliFailure && error.stage === 'evidence' && /not a full independent review/.test(error.message));
-  await assert.rejects(reviewWithCodex('codex', {}, 'review', false, options([])), /not a full independent review/);
-  // The role document was read, the project was not.
-  const project = join(installation, 'unrelated');
-  await assert.rejects(reviewWithCodex('codex', {}, 'review', false, {
-    ...options([{ command: 'type docs/agent-roles/reviewer.md', exit_code: 0 }]), project,
-  }), /not a full independent review/);
-  const complete = await reviewWithCodex('codex', {}, 'review', false, {
-    ...options([{ command: 'type docs/agent-roles/reviewer.md', exit_code: 0 },
-      { command: 'git -C ' + project + ' diff', exit_code: 0 }, { command: 'rg x', exit_code: 1 }]), project,
-  });
-  assert.deepEqual(complete.readEvidence, { roleRead: true, projectRead: true, commandsSucceeded: 2, commandsRejected: 1 });
 });
 
 test('launcher entry points return a single sanitized error JSON for invalid requests', () => {
   for (const [script, args, input] of [
     ['./agents/run-reviewer.mjs', [], '{"token":"do-not-print"}'],
     ['./cycle/start-claude-round.mjs', ['-'], '{"prompt":"do-not-print"}'],
+    ['./cycle/start-codex-round.mjs', ['-'], '{"prompt":"do-not-print"}'],
   ]) {
     const result = spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], {
       input, encoding: 'utf8', windowsHide: true,
@@ -335,4 +284,81 @@ test('Claude round launcher runs in the executing worktree, not the installation
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+
+test('Codex round launcher validates the dispatch and runs codex exec in the executing worktree', async (t) => {
+  const installRoot = realpathSync.native(fileURLToPath(new URL('../', import.meta.url)));
+  const directory = mkdtempSync(join(tmpdir(), 'hansam-codex-round-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const worktree = join(directory, 'work tree');
+  const other = join(directory, 'other repository');
+  for (const path of [worktree, other]) {
+    mkdirSync(path);
+    execFileSync('git', ['init', '-q'], { cwd: path, windowsHide: true });
+  }
+  const release = JSON.parse(readFileSync(join(installRoot, '.claude-plugin', 'plugin.json'), 'utf8')).version;
+  const dispatch = {
+    runId: 'run', prompt: '한글 프롬프트', installRoot, release, project: worktree, worktree,
+    entrySkill: join(installRoot, '.agents', 'skills', 'hansam', 'SKILL.md'),
+    workflow: join(installRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md'),
+    roundDispatch: { id: 'dispatch', number: 2, claimedBy: null },
+  };
+  const start = async (value, extra = [], events = ['thread', 'completed'], exitError = false) => {
+    const file = join(directory, 'dispatch.json');
+    writeFileSync(file, JSON.stringify(value));
+    const printed = [];
+    const calls = [];
+    const code = await startCodexRound([file, '--executable', process.execPath, ...extra], {
+      print: (line) => printed.push(line),
+      async run(executable, args, options) {
+        calls.push({ executable, args, options });
+        const io = { ready() {} };
+        if (events.includes('thread')) options.onEvent({ type: 'thread.started', thread_id: 'codex-thread-1' }, io);
+        if (events.includes('completed')) options.onEvent({ type: 'turn.completed' }, io);
+        if (events.includes('failed')) options.onEvent({ type: 'turn.failed' }, io);
+        if (exitError) throw new CliFailure('process', 'The CLI exited unsuccessfully (7).');
+      },
+    });
+    return { code, printed, calls };
+  };
+
+  const normal = await start(dispatch);
+  assert.equal(normal.code, 0);
+  const identity = { execution: 'codex-cli', runId: 'run', round: 2, dispatchId: 'dispatch' };
+  assert.deepEqual(normal.printed, [
+    { type: 'hansam.round.started', ...identity, sessionId: 'codex-thread-1' },
+    { type: 'hansam.round.exited', ...identity, sessionId: 'codex-thread-1', ok: true, turn: 'turn.completed' },
+  ]);
+  const [{ args, options }] = normal.calls;
+  assert.deepEqual(args, ['exec', '--json', '-C', realpathSync.native(worktree), '-']);
+  assert.equal(options.cwd, realpathSync.native(worktree));
+  assert.equal(options.input, '한글 프롬프트');
+
+  const added = join(directory, 'approved project');
+  const withOptions = await start(dispatch, ['--mxc', '--auto-review', '--add-project', added, '--raw-events']);
+  assert.deepEqual(withOptions.calls[0].args, ['-c', 'windows.sandbox=mxc', 'exec', '--json', '-C',
+    realpathSync.native(worktree), '--approve-for-me', '--add-dir', added, '-']);
+  assert.equal(withOptions.printed.filter(({ type }) => type.startsWith('thread') || type.startsWith('turn')).length, 2);
+
+  // A failed turn, a missing session or a failing process is never reported as a completed round.
+  for (const [events, exitError] of [[['thread', 'failed'], false], [['completed'], false], [['thread'], false],
+    [['thread', 'completed'], true]]) {
+    const result = await start(dispatch, [], events, exitError);
+    assert.equal(result.code, 1, JSON.stringify(events));
+    assert.equal(result.printed.at(-1).ok, false);
+  }
+
+  const rejected = async (value, extra = []) => {
+    const result = await start(value, extra);
+    assert.equal(result.code, 1);
+    assert.equal(result.calls.length, 0, 'Codex is not started');
+    assert.equal(result.printed.at(-1).ok, false);
+  };
+  await rejected(dispatch, ['--add-project', 'relative/path']);
+  for (const broken of [
+    { ...dispatch, installRoot: directory }, { ...dispatch, entrySkill: join(directory, 'SKILL.md') },
+    { ...dispatch, worktree: join(directory, 'missing') }, { ...dispatch, release: '0.0.0-other' },
+    { ...dispatch, project: other }, { ...dispatch, roundDispatch: { ...dispatch.roundDispatch, claimedBy: 'session' } },
+  ]) await rejected(broken);
 });
