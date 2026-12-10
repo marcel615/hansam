@@ -42,12 +42,28 @@ Claude Code는 이전 버전 캐시를 한동안 보존하고 Codex는 갱신 �
 
 ## 릴리스 절차
 
-릴리스는 사용자 승인 후에만 한다. `release`에 새 커밋을 올릴 때는 내용이 같은 핫픽스여도 `version`을 반드시 올린다. 상태 CLI의 릴리스 확인이 버전 문자열에 의존하기 때문이다.
+릴리스는 릴리스 PR의 머지로 승인한다. main은 보호 규칙을 유지하고, 워크플로([release.yml](../.github/workflows/release.yml), [release.mjs](../tools/release.mjs))는 `GITHUB_TOKEN`만 쓴다. AI는 워크플로를 실행하거나 릴리스 PR을 머지하지 않는다. 버전 변경만을 위한 별도 PR이나 릴리스 뒤 `-dev` 전환은 없고, 릴리스 사이의 main은 마지막 릴리스 버전을 가진다.
 
-1. 작업 브랜치와 PR로 `plugin.json`의 `version`을 `X.Y.Z`로 올리고 변경 내용과 이전 안내를 README에 반영한 뒤 사용자 머지로 main에 반영한다.
-2. 그 main 커밋에서 `node --test "tools/*.test.mjs" ".agents/skills/**/*.test.mjs"`, `claude plugin validate --strict`를 실행한다. 릴리스될 커밋과 같은 커밋을 가리키는 임시 브랜치를 마켓플레이스 참조로 지정해 깨끗한 두 CLI에서 설치·갱신을 확인하고 임시 브랜치를 지운다. 후보를 위해 파일을 바꾸지 않는다.
-3. 같은 커밋에 `vX.Y.Z` 태그와 GitHub Release를 만들고 `release`를 그 커밋으로 이동한다. `release`의 `plugin.json` `version`, 태그와 GitHub Release의 버전이 같은지 확인한다.
-4. 깨끗한 환경에서 `release` 설치와 이전 릴리스에서의 갱신을 다시 확인한다.
-5. 별도 PR로 main의 `version`을 다음 개발 버전(`X.Y.(Z+1)-dev`)으로 되돌린다. 되돌리지 않으면 main 설치본과 `release` 설치본이 같은 버전 문자열을 갖는다.
+1. 사용자가 Actions의 **Release**를 main에서 수동 실행하고 `version`에 `X.Y.Z`를 입력한다. 정상 `X.Y.Z`이고 이미 쓴 태그가 아니며 `release`와 기존 `vX.Y.Z` 태그의 최고 버전보다 높은 버전만 받는다.
+2. 워크플로가 `plugin.json`의 `version`만 바꾼 커밋을 `release-vX.Y.Z` 브랜치에 만들고, 테스트와 `claude plugin validate --strict`를 통과하면 `main` 대상 PR을 연다.
+3. 사용자가 PR을 검토하고 머지한다(merge·squash·rebase 모두 가능).
+4. 머지로 워크플로가 다시 실행된다. 머지된 main 커밋을 체크아웃해 같은 테스트·검증을 다시 하고, 출처(같은 저장소의 `release-v` 브랜치에서 머지된 PR), 변경 내용(매니페스트의 `version`만 변경, 브랜치의 버전과 일치), 버전 순서를 확인한다. 통과하면 `release`와 `vX.Y.Z` 태그를 그 커밋으로 한 번의 원자적 push로 옮기고 GitHub Release를 만든다. `release`가 없으면 처음으로 만들고, 있으면 fast-forward로만 갱신한다. 강제 push나 기존 태그 변경은 없다.
+
+일반 PR의 머지나 버전 수정은 릴리스를 일으키지 않는다. 4단계의 조건 중 하나라도 어긋나면 아무것도 게시하지 않고 실패한다.
+
+### 필요한 저장소 설정
+
+워크플로가 PR을 열려면 Settings → Actions → General → Workflow permissions의 **Allow GitHub Actions to create and approve pull requests**가 켜져 있어야 한다. 끄고 쓰려면 2단계에서 생성된 `release-vX.Y.Z` 브랜치로 사용자가 직접 PR을 연다. main 보호 규칙은 바꾸지 않는다. 브랜치 이름이 `release` 브랜치와 겹치지 않도록 `release-v`로 시작한다.
+
+### 실패와 복구
+
+- 준비 단계(1~2) 실패: 원격 `release`·태그는 그대로다. 원인을 고치고 다시 실행한다. 브랜치가 이미 있으면 그 PR을 닫고 브랜치를 지운 뒤 다시 실행한다.
+- 게시 단계(4) 실패: 머지된 커밋은 main에 있고 `release`·태그는 바뀌지 않았거나 함께 게시됐다. 실패한 실행에서 **Re-run failed jobs**를 누르면 같은 커밋으로 다시 검증하고 이어서 게시한다. 이미 게시된 태그가 같은 커밋이면 건너뛰고 GitHub Release만 만든다.
+- 워크플로 자체의 수정이 필요하면 수정이 main에 반영된 뒤에도 이전 실행은 옛 정의로 돈다. 이때는 머지된 커밋 `<sha>`로 `git push --atomic origin <sha>:refs/heads/release <sha>:refs/tags/vX.Y.Z`와 `gh release create vX.Y.Z --verify-tag --generate-notes`를 직접 실행한다.
+- 게시된 릴리스에 문제가 있으면 태그와 `release`를 되돌리지 말고 더 높은 버전을 새로 릴리스한다. `release`에 새 커밋을 올릴 때는 내용이 같은 핫픽스여도 `version`을 올린다. 상태 CLI의 릴리스 확인이 버전 문자열에 의존하기 때문이다.
+
+### Actions가 확인하지 않는 범위
+
+Actions는 자동 테스트와 Claude Code의 `plugin validate`만 실행한다. 두 호스트의 실제 인증·설치·갱신은 릴리스 직후 깨끗한 환경에서 위 설치·갱신 명령으로 사용자가 확인한다. 첫 정식 설치는 `release` 설치와 이전 릴리스에서의 갱신, 두 CLI의 플러그인 인식을 본다.
 
 릴리스 이후의 main 변경은 다음 릴리스까지 설치본에 반영되지 않는다.
