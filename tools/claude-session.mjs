@@ -4,6 +4,15 @@ export const claudeStreamArgs = [
   '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
 ];
 
+// Read-only permission rule for one directory tree (rule paths are POSIX-style: `//c/Users/x/**` on Windows).
+export function installReadRule(installRoot) {
+  const path = installRoot.replaceAll('\\', '/').replace(/^([A-Za-z]):\//, (_, drive) => '/' + drive.toLowerCase() + '/');
+  if (!path.startsWith('/') || /[*?[\]{}!#]/.test(path)) {
+    throw new CliFailure('input', 'The installation path cannot be used in a Read permission rule.');
+  }
+  return 'Read(/' + path.replace(/\/$/, '') + '/**)';
+}
+
 const request = (subtype) => ({ type: 'control_request', request_id: subtype, request: { subtype } });
 const normalizeMode = (mode) => mode === 'manual' ? 'default' : mode;
 
@@ -91,5 +100,8 @@ export async function runClaudeSession(executable, args, {
     model: assistantModel ?? initialized.model ?? null,
     summary: result.result,
     permissionDenials: Array.isArray(result.permission_denials) ? result.permission_denials.length : null,
+    // Tool names only: the denied commands and their arguments stay in the session transcript.
+    deniedTools: Array.isArray(result.permission_denials)
+      ? [...new Set(result.permission_denials.map((denial) => denial?.tool_name).filter((name) => typeof name === 'string'))] : null,
   };
 }

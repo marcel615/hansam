@@ -2,7 +2,16 @@
 
 ## 작업 대상
 
-경로로 지정하면 실제 경로·Git 루트·작업 트리와 해당 디렉터리까지의 `AGENTS.override.md` 또는 `AGENTS.md`를 확인한다. 이름·별칭을 쓸 때는 [등록 예시](../projects.example.yaml)를 Hansam 루트의 `projects.local.yaml`로 복사한다. 공백과 대소문자를 정규화해 유일한 `name`·`aliases`를 찾고 실제 절대 경로와 대조한다. 연결 worktree는 같은 Git 공통 디렉터리를 쓰는지 확인한다. 대상이 모호하면 해당 작업을 보류한다.
+현재 작업 디렉터리의 실제 경로·Git 루트·작업 트리와 해당 디렉터리까지의 `AGENTS.override.md` 또는 `AGENTS.md`를 확인한다. 사용자가 다른 경로를 명시하면 그 Git 저장소를 확인하고, 현재 프로젝트와 다르면 쓰기 전에 의도를 확인한다. 연결 worktree는 같은 Git 공통 디렉터리를 쓰는지 확인한다. Git 저장소가 아니거나 대상이 모호하면 해당 작업을 보류한다. 플러그인 설치나 프로젝트 신뢰만으로 외부 쓰기를 허용하지 않는다.
+
+### 경로의 역할
+
+| 경로 | 용도 |
+| --- | --- |
+| 설치본 루트 | Hansam 문서·Skill·도구를 읽고 실행한다. 읽기 전용이며 상태·설정·산출물을 쓰지 않는다. 진입 Skill에서 `../../../`다. |
+| 실제 작업 worktree | Git·빌드·테스트와 독립 회차 실행의 작업 디렉터리다. |
+| 기본 worktree | 개발 사이클 상태와 잠금(`.hansam-cycle/`)을 소유한다. 연결 worktree는 Git 공통 디렉터리로 같은 상태를 찾는다. |
+| `~/.hansam/config.yaml` | [사용자 설정](user-config.md)이다. |
 
 ### 파일과 의존성 근거 찾기
 
@@ -16,7 +25,7 @@
 
 ### YAML 설정 읽기
 
-Node.js 22.12 이상에서 처음 사용하거나 잠금 파일을 바꾼 경우 `npm ci --prefix tools/cycle --ignore-scripts`를 실행한다. `node tools/cycle/read-yaml.mjs <YAML 파일>`은 중복 키와 잘못된 최상위 매핑을 거절한다. 이번 작업에 필요한 설정만 조회한다.
+Node.js 22.12 이상이 필요하며 추가 설치는 없다. `node <설치본 루트>/tools/cycle/read-yaml.mjs <YAML 파일>`은 중복 키와 잘못된 최상위 매핑을 거절한다. 이번 작업에 필요한 설정만 조회한다.
 
 ## 외부 도구
 
@@ -29,4 +38,4 @@ Node.js 22.12 이상에서 처음 사용하거나 잠금 파일을 바꾼 경우
 
 ### 실행 환경별 연결
 
-GitHub는 `gh auth login`으로 인증한 `gh` CLI를 사용한다. Jira·Confluence는 사용자 범위의 Atlassian 공식 원격 MCP에 연결한다. Codex에서는 앱·MCP 연결에서 인증하고, Claude Code에서는 `claude mcp add --transport http --scope user atlassian https://mcp.atlassian.com/v2/mcp` 후 `/mcp`에서 OAuth를 완료한다.
+Node.js 22.12 이상, Git과 GitHub CLI는 별도로 준비한다. GitHub는 `gh auth login`으로 인증한 `gh` CLI를 사용한다. Jira·Confluence는 사용자 범위의 Atlassian 공식 원격 MCP에 연결한다. Codex에서는 앱·MCP 연결에서 인증하고, Claude Code에서는 `claude mcp add --transport http --scope user atlassian https://mcp.atlassian.com/v2/mcp` 후 `/mcp`에서 OAuth를 완료한다.

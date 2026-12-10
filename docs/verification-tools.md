@@ -4,54 +4,19 @@
 
 ## 설치
 
-먼저 `node --version`, `curl --version`, `jq --version`과 기존 CLI·Skill 위치를 확인한다. 호환되는 기존 도구는 재사용한다. 아래 명령은 Windows PowerShell에서 Hansam 루트를 기준으로 실행한다. Node 22.12 이상과 Chrome Stable을 사용한다.
+도구와 공식 Skill은 컴퓨터별 사용자 환경에 설치해 모든 프로젝트와 Hansam 설치본이 재사용한다. 대상 프로젝트, Hansam 설치본, 플러그인 캐시에는 설치하지 않는다. 먼저 `node --version`(22.12 이상), `curl --version`, `jq --version`, 두 CLI의 `--version`과 사용자 범위 Skill 위치(Claude Code `~/.claude/skills`, Codex `~/.agents/skills`)를 확인하고 호환되는 기존 도구는 재사용한다. 없는 항목은 사용자 동의를 받은 뒤 아래 공식 방식으로 설치한다. Chrome Stable이 필요하다.
 
-```powershell
-npm.cmd ci --prefix tools/verification --ignore-scripts
-if ($LASTEXITCODE -ne 0) { throw 'CLI installation failed' }
-$devtools = (Resolve-Path tools/verification/node_modules/.bin/chrome-devtools.cmd).Path
-$playwright = (Resolve-Path tools/verification/node_modules/.bin/playwright-cli.cmd).Path
-$devtoolsSkill = '.agents/skills/chrome-devtools-cli'
-if (-not (Test-Path -LiteralPath $devtoolsSkill)) {
-    Copy-Item -Recurse -LiteralPath tools/verification/node_modules/chrome-devtools-mcp/skills/chrome-devtools-cli -Destination $devtoolsSkill
-}
-if (-not (Test-Path -LiteralPath '.agents/skills/playwright-cli')) {
-    & $playwright install --skills=agents
-}
-& $devtools --version
-& $playwright --version
-```
+| 도구 | 공식 설치 | 공식 Skill (사용자 범위) |
+| --- | --- | --- |
+| Playwright CLI | `npm install -g --ignore-scripts @playwright/cli@0.1.25` | `playwright-cli install --skills=claude --global`, `playwright-cli install --skills=agents --global` |
+| Chrome DevTools CLI | `npm install -g --ignore-scripts chrome-devtools-mcp@1.14.0` | `$(npm root -g)/chrome-devtools-mcp/skills/chrome-devtools-cli` 폴더를 `~/.claude/skills/`와 `~/.agents/skills/`에 복사 |
+| jq | Windows `winget install jqlang.jq`, 다른 OS는 [jq 배포본](https://jqlang.org/download/) | 해당 없음 |
 
-Chrome DevTools의 공식 npm 배포본은 CLI와 그 내부 데몬을 함께 제공한다. 이 구성은 `chrome-devtools` 실행 파일만 사용한다. Playwright CLI는 기존 Chrome Stable을 사용할 수 있다. 공식 Skill은 설치된 배포본에서 가져오며, 새 세션이 Hansam의 `.agents/skills/`를 탐색한다. Claude Code는 설치하거나 `--plugin-dir`로 지정한 Hansam 플러그인으로 읽는다. 잠금 버전을 바꿀 때는 기존 두 Skill 디렉터리를 `.agents/skills/` 밖으로 옮긴 뒤 위 설치를 다시 실행해 변경·삭제된 파일까지 공식 배포본과 일치시킨다. 각 worktree에서 필요할 때 설정한다.
-
-Windows x64에서 `jq`가 없으면 다음 명령으로 공식 릴리스를 받아 검증한다.
-
-```powershell
-if (-not (Get-Command jq.exe -ErrorAction SilentlyContinue)) {
-    $jqBin = New-Item -ItemType Directory -Force tools/verification/bin
-    $jqFile = Join-Path $jqBin.FullName 'jq.exe'
-    if (-not (Test-Path -LiteralPath $jqFile)) {
-        $jqDownload = "$jqFile.download"
-        try {
-            Invoke-WebRequest 'https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-windows-amd64.exe' -OutFile $jqDownload
-            $jqHash = 'a6fc67fedaf9128a3309a1e2ebb8b986aeccf70122ee46d2cb4849e423f0c627'
-            if ((Get-FileHash -LiteralPath $jqDownload).Hash -ne $jqHash) {
-                throw 'jq SHA-256 mismatch'
-            }
-            Move-Item -LiteralPath $jqDownload -Destination $jqFile
-        } finally {
-            if (Test-Path -LiteralPath $jqDownload) { Remove-Item -LiteralPath $jqDownload }
-        }
-    }
-    & $jqFile --version
-}
-```
-
-다른 OS에서는 npm이 제공하는 `.bin` 실행 파일과 해당 플랫폼의 [curl](https://curl.se/download.html) 및 [jq](https://jqlang.org/download/) 배포본을 이용한다. 의존성·바이너리·공식 Skill 복사본은 로컬에 설치한다.
+위 버전은 Hansam이 검증한 버전이다. 전역 설치는 전이 의존성을 잠금 없이 해석하므로 같은 결과를 보장하지 않으며, 설치 스크립트는 실행하지 않는다. 새 버전은 의도해서 올리고 Skill도 같은 버전의 것으로 다시 설치한다. Skill은 CLI 버전의 도구를 설명하므로 CLI만 갱신하지 않는다. 호스트의 Skill 폴더에 같은 이름이 이미 있으면 덮어쓰기 전에 내용을 확인한다. `curl`은 대부분의 OS에 포함되어 있으며 없으면 [curl 배포본](https://curl.se/download.html)을 사용한다. 설치 직후 새 세션에서 두 Skill이 보이는지 확인한다. 공식 `--skills` 설치는 `--global` 없이 실행하면 현재 작업 디렉터리에 쓰므로 항상 `--global`을 붙인다.
 
 ## 실행 경로
 
-Hansam 루트에서 시작해 공식 Skill을 불러온다. 대상 앱과 임시 경로는 작업별로 지정한다. 설치 예시의 절대 CLI 경로를 대상 프로젝트에서도 사용한다. Windows는 `.cmd`, 다른 OS는 `tools/verification/node_modules/.bin/`의 같은 이름을 사용한다. jq는 PATH 또는 검증 도구의 `bin/jq.exe`에서 찾는다.
+대상 프로젝트에서 시작한다. 대상 앱과 임시 경로는 작업별로 지정한다. CLI는 PATH 또는 `npm root -g`의 실행 파일을 사용한다.
 
 ## 브라우저
 

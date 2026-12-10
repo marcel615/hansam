@@ -1,6 +1,7 @@
 ---
 name: code-review
 description: 변경과 설계의 실제 소비자 영향, 결함, 회귀, 검증 공백을 검토한다.
+disable-model-invocation: true
 ---
 
 # 코드 리뷰

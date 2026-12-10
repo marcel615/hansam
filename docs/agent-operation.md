@@ -4,25 +4,25 @@
 
 ## 공급자 선택과 대체
 
-Hansam 루트에서 `node tools/agents/read-agent-config.mjs [등록 파일]`로 [설정](../projects.example.yaml)을 읽는다. 기본 등록 파일은 `projects.local.yaml`이며 파일이나 `agents.reviewer`가 없으면 `native`다. 사용자 지정 공급자를 우선한다. 설정 오류는 공급자 실행 실패와 구분하고, 명시된 공급자가 있으면 관련 없는 잘못된 설정의 모델·추론 값 없이 진행할 수 있다.
+`node <설치본 루트>/tools/agents/read-agent-config.mjs`로 [사용자 설정](user-config.md)을 읽는다. 파일이나 `agents.reviewer`가 없으면 `native`다. 명시한 일회성 요청이 설정보다 우선한다. 설정 오류는 공급자 실행 실패와 구분하고, 명시된 공급자가 있으면 관련 없는 잘못된 설정의 모델·추론 값 없이 진행할 수 있다.
 
-- `native`, 또는 Main과 같은 공급자는 현재 환경의 Reviewer를 사용한다. Codex는 `reviewer`, Claude Code는 `hansam:reviewer`다.
+- `native`, 또는 Main과 같은 공급자는 현재 호스트의 기본 서브에이전트(Codex의 서브에이전트, Claude Code의 Agent 도구)를 사용한다. 전용 Reviewer 등록은 없다. 서브에이전트 프롬프트에 [역할 문서](agent-roles/reviewer.md)와 [Code Review](../.agents/skills/engineering/code-review/SKILL.md)의 설치본 절대 경로, 검토 대상 절대 경로, 기준·검토 SHA, 수용 조건, 유효한 증거, 직접 수정·외부 변경·추가 위임 없이 결과만 반환한다는 조건을 전달한다.
 - 설정에서 선택한 교차 호출이 실패하면 네이티브 Reviewer로 대체한다. 독립 결과를 확보하지 못하면 Main이 Code Review로 자체 리뷰하고 실제 경로와 대체 사유를 적는다. 사용자가 특정 결과·공급자를 필수로 지정했다면 호출 실패와 사용자 결정을 기록한다.
 - 독립 호출 실패 자체는 머지 차단 조건으로 삼지 않는다. 실제 결함, 필수 검증·사용자 승인·저장소 보호와 사람 리뷰는 각각 판정한다.
 
 ## 실행 환경과 결과
 
-Codex 네이티브 Reviewer는 부모 턴 권한·승인·MCP를 상속한다. 역할 지침으로 읽기 전용 범위와 추가 위임 금지를 전달한다. Claude Code 네이티브 Reviewer는 도구 허용 목록으로 파일 편집·MCP·추가 위임을 제한한다. Bash 읽기 전용 사용은 부모 환경의 실제 권한을 따르며 플러그인이 무시하는 권한 설정에 의존하지 않는다.
+네이티브 서브에이전트는 호스트 기본 권한·승인·MCP를 상속하며 읽기 전용이나 추가 위임 금지를 도구로 강제하지 않는다. 격리는 역할 지침과 Main의 전달 범위에 의존하므로 Main은 서브에이전트가 변경한 파일이 없는지 `git status`로 확인한다. 저장소 밖 변경·`.gitignore` 대상·외부 서비스 쓰기는 `git status`로 탐지되지 않으므로, 외부 쓰기 권한이 열린 환경에서 강제 격리가 필요하면 교차 호출을 사용한다.
 
-교차 호출은 `node tools/agents/run-reviewer.mjs`에 UTF-8 JSON을 표준 입력으로 전달한다. PowerShell 7의 파이프는 UTF-8 기본값을 사용한다. Windows PowerShell 5.1에서는 그 파이프의 `$OutputEncoding`을 UTF-8로 설정한다.
+교차 호출은 `node <설치본 루트>/tools/agents/run-reviewer.mjs`에 UTF-8 JSON을 표준 입력으로 전달한다. PowerShell 7의 파이프는 UTF-8 기본값을 사용한다. Windows PowerShell 5.1에서는 그 파이프의 `$OutputEncoding`을 UTF-8로 설정한다.
 
 | JSON 필드 | 값 |
 | --- | --- |
 | `config` | 선택하고 검증한 `{provider:"codex" \| "claude", model?, effort?}` |
 | `project`, `baseSha`, `headSha` | 대상 절대 경로와 검토 기준 및 대상의 전체 커밋 SHA |
 | `prompt` | 검토 질문, 필요한 diff·근거, 허용 범위 |
-| `executable`, `windowsMxc` | PATH에 없을 때 확인한 실제 CLI 절대 경로, Windows Codex의 검증된 MXC 사용 여부(선택) |
+| `executable`, `windowsMxc` | 자동 탐색에 실패했을 때 확인한 실제 CLI 절대 경로, Windows Codex의 MXC 샌드박스 사용(`true`, 생략하거나 `false`이면 기본 샌드박스)(선택) |
 
-런처는 네이티브 실행 파일에 인자 배열과 표준 입력을 직접 전달한다. Windows 배치 래퍼 사용이 필요한 환경은 신뢰한 실제 `.exe` 경로를 지정한다. 교차 Claude는 실행 모드·관리 설정·MCP를 같은 세션에서 확인한 뒤 자료를 전달하고, 읽기 도구로 공통 역할을 적용한다. Bash·Skill 실행 대신 필요한 Git diff는 Main이 제공한다. 교차 Codex는 활성 MCP를 비활성화한 뒤 재조회하고 읽기 전용 샌드박스와 승인 차단 조건을 확인한다. 세션의 제한을 확인할 수 없으면 해당 경로는 실패로 처리한다. [Claude CLI 권한](https://code.claude.com/docs/en/cli-reference) · [Codex 네이티브 권한](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+런처는 네이티브 실행 파일에 인자 배열과 표준 입력을 직접 전달한다. Windows에서 npm 래퍼(`codex.cmd`)만 PATH에 있으면 그 폴더의 npm 패키지 안에서 네이티브 `codex.exe`를 찾아 `--version`으로 확인한다. 래퍼는 실행하지 않고 홈 디렉터리는 검색하지 않으며 못 찾으면 신뢰한 실제 `.exe` 경로를 지정한다. 교차 Codex는 `windowsMxc: true`일 때만 공식 MXC 샌드박스를 쓰며 자동 탐색이나 재시도는 하지 않는다. 기본 샌드박스가 셸 시작이나 파일 읽기를 거부하는 환경에서는 확인된 설정을 명시한다. Reviewer는 프롬프트의 경로로 역할 문서, Code Review Skill, 필요한 Engineering Knowledge·관례와 대상 코드를 직접 읽는다. 런처는 읽기를 사전에 검사하거나 사후에 증명하지 않는다. 모델의 자기 보고와 구조화 출력은 읽기 보증이 아니므로 Main이 결과의 구체적 근거(파일·위치·재현 가능한 지적)와 Reviewer가 밝힌 읽지 못한 자료로 검토 범위를 판단한다. 근거가 부족하거나 읽기가 막혀 전달한 diff만 본 결과는 정상 독립 리뷰로 인정하지 않고 위 대체 규칙을 따르며, 읽기 접근이 안 되는 환경의 제약은 그대로 보고한다. 교차 호출은 설치본에서 시작하고 Codex의 프로젝트 문서 로딩(`project_doc_max_bytes=0`)을 끄며 Git 메타데이터가 없어도 동작하도록 Codex에 `--skip-git-repo-check`를 전달하되 읽기 전용 샌드박스는 유지한다. 교차 Claude는 실행 모드·관리 설정·MCP를 같은 세션에서 확인한 뒤 자료를 전달하고, 읽기 도구로 공통 역할을 적용한다. Bash·Skill 실행 대신 필요한 Git diff는 Main이 제공한다. 교차 Codex는 활성 MCP를 비활성화한 뒤 재조회하고 읽기 전용 샌드박스와 승인 차단(`approval_policy=never`)으로 실행한다. 세션의 제한을 확인할 수 없으면 해당 경로는 실패로 처리한다. [Claude CLI 권한](https://code.claude.com/docs/en/cli-reference) · [Codex 네이티브 권한](https://learn.chatgpt.com/docs/agent-configuration/subagents)
 
 종료 후 표준 출력의 결과 JSON 한 개와 종료 코드를 읽는다. 성공 결과에는 공급자·실행 경로·범위 SHA·확인된 모델 또는 `null`·리뷰가 들어 있다. `effortRequested`는 CLI에 전달한 값이며 `effortApplied: null`은 실제 적용 미확인이다. 실패에는 민감한 원문을 제외한 단계와 사유가 들어 있다. Main은 실제 리뷰의 근거와 판별력을 확인하고 대체 여부와 검토 버전을 PR에 남긴다.

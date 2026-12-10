@@ -1,0 +1,10 @@
+{
+  "name": "yaml",
+  "version": "2.8.3",
+  "license": "ISC",
+  "description": "Vendored CommonJS build of eemeli/yaml. Update: npm pack yaml@<version>, compare its SHA-512 with the registry integrity, replace dist/*.js and LICENSE with the tarball's, then update version, resolved and integrity here.",
+  "resolved": "https://registry.npmjs.org/yaml/-/yaml-2.8.3.tgz",
+  "integrity": "sha512-AvbaCLOO2Otw/lW5bmh9d/WEdcDFdQp2Z2ZUH3pX9U2ihyUY0nvLv7J6TrWowklRGPYbB/IuIMfYgxaCPg5Bpg==",
+  "type": "commonjs",
+  "main": "./dist/index.js"
+}

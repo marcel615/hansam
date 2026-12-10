@@ -1,6 +1,7 @@
 ---
 name: design
 description: 요구사항·수용 조건을 구체화하고 작업 범위, 구조, 인터페이스와 데이터 경계를 설계한다.
+disable-model-invocation: true
 ---
 
 # 설계

@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readReviewerConfig } from './agents/read-agent-config.mjs';
 import { reviewWithClaude, reviewWithCodex } from './agents/run-reviewer.mjs';
-import { runClaudeSession } from './claude-session.mjs';
-import { resolveCli } from './cli-process.mjs';
+import { installReadRule, runClaudeSession } from './claude-session.mjs';
+import { startCodexRound } from './cycle/start-codex-round.mjs';
+import { CliFailure, resolveCli } from './cli-process.mjs';
 
 const testSession = '10000000-0000-4000-8000-000000000001';
 
@@ -52,6 +53,34 @@ test('CLI launch accepts a native absolute file and denies a relative or missing
   assert.throws(() => resolveCli('test', join(tmpdir(), 'missing-hansam-cli.exe')), /unavailable/);
 });
 
+test('an npm wrapper on PATH resolves only to a verified native executable inside its own package', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'hansam-npm-wrapper-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const previous = process.env.PATH;
+  t.after(() => { process.env.PATH = previous; });
+  process.env.PATH = directory;
+  writeFileSync(join(directory, 'codex.cmd'), '@echo off\r\n');
+  assert.throws(() => resolveCli('codex'), /unavailable/, 'a wrapper alone is never executed');
+  if (process.platform !== 'win32') return;
+
+  const native = join(directory, 'node_modules', '@openai', 'codex', 'node_modules', '@openai', 'codex-win32-x64',
+    'vendor', 'x86_64-pc-windows-msvc', 'bin');
+  mkdirSync(native, { recursive: true });
+  // Not a Codex executable: its version output does not identify the CLI.
+  copyFileSync(process.execPath, join(native, 'codex.exe'));
+  assert.throws(() => resolveCli('codex'), /unavailable/);
+  assert.throws(() => resolveCli('codex', join(directory, 'codex.cmd')), /unavailable/);
+});
+
+test('the installation read rule covers one tree and rejects patterns', () => {
+  assert.equal(installReadRule(String.raw`C:\Users\Ada Lovelace\.claude\plugins\cache\hansam\hansam\3.0.0`),
+    'Read(//c/Users/Ada Lovelace/.claude/plugins/cache/hansam/hansam/3.0.0/**)');
+  assert.equal(installReadRule('/home/ada/.codex/plugins/hansam/'), 'Read(//home/ada/.codex/plugins/hansam/**)');
+  for (const bad of [String.raw`C:\plugins\ha*nsam`, '/plugins/[x]', 'relative/path']) {
+    assert.throws(() => installReadRule(bad), /Read permission rule/);
+  }
+});
+
 function runFixture(behavior) {
   // Use a separate Node process to exercise the real JSONL, stdin and close events.
   return async (_exe, args, options) => {
@@ -75,7 +104,7 @@ function runFixture(behavior) {
       'emit({type:"result",subtype:"success",session_id,is_error:false,result:"이전 결과",permission_denials:[]});',
       'setTimeout(()=>{',
       'if(scenario==="exit-error") process.exit(5);',
-      'emit({type:"result",subtype:scenario==="result-error"?"error_during_execution":"success",session_id,is_error:scenario==="result-error",result:"최종 결과",permission_denials:[{}]});',
+      'emit({type:"result",subtype:scenario==="result-error"?"error_during_execution":"success",session_id,is_error:scenario==="result-error",result:"최종 결과",permission_denials:[{tool_name:"Bash",tool_input:{command:"secret"}},{tool_name:"Bash"},{}]});',
       '},30);',
       '}});',
     ].join('\n');
@@ -94,7 +123,7 @@ test('Claude round preserves init identity, model alias and the last result afte
     ...claudeOptions, onStart: ({ session_id }) => starts.push(session_id),
   }, runFixture('normal'));
   assert.deepEqual(starts, [testSession]);
-  assert.deepEqual(result, { model: 'claude-test', summary: '최종 결과', permissionDenials: 1 });
+  assert.deepEqual(result, { model: 'claude-test', summary: '최종 결과', permissionDenials: 3, deniedTools: ['Bash'] });
   for (const [scenario, reason] of [
     ['wrong-mode', /permission mode/], ['wrong-id', /session ID/],
     ['exit-error', /exited unsuccessfully/], ['result-error', /successful final result/],
@@ -127,50 +156,80 @@ test('Claude Reviewer gates the payload on settings and MCP, then checks actual 
   assert.deepEqual(review, { model: 'claude-test', review: '최종 결과', effortRequested: 'high', effortApplied: null });
 });
 
+const installation = realpathSync.native(fileURLToPath(new URL('../', import.meta.url)));
+const codexEvents = (text = 'reviewed') => ({
+  run(_exe, _args, options) {
+    options.onEvent({ type: 'thread.started', thread_id: 'real-thread' }, { ready() {} });
+    options.onEvent({ type: 'item.completed', item: { type: 'agent_message', text } }, {});
+    options.onEvent({ type: 'turn.completed' }, {});
+  },
+});
+
 test('Codex Reviewer disables MCP before passing input under read-only permissions', async () => {
   let mcpQueries = 0;
   const server = { name: 'local', enabled: true, transport: { type: 'stdio' } };
-  const result = await reviewWithCodex('codex', { model: 'fixture', effort: 'high' }, 'review', false, {
+  const result = await reviewWithCodex('codex', { model: 'fixture', effort: 'high' }, 'review', undefined, {
     listServers(_exe, args) {
       if (++mcpQueries === 1) return [server];
       assert.ok(args.some((value) => value.startsWith('mcp_servers.local={enabled=false,')));
       return [{ ...server, enabled: false }];
     },
-    check(_exe, args) {
-      assert.ok(args.includes(':read-only') && args.includes("approval_policy='never'"));
-      return 'HANSAM_READ_ONLY\n';
-    },
     run(_exe, args, options) {
       assert.equal(mcpQueries, 2);
       assert.equal(options.input, 'review');
+      assert.equal(options.cwd, installation);
       assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
+      assert.ok(args.includes("approval_policy='never'") && args.includes('project_doc_max_bytes=0'));
       assert.ok(args.includes('multi_agent_v2') && args.includes('--ignore-user-config'));
-      const io = { ready() {} };
-      options.onEvent({ type: 'thread.started', thread_id: 'real-thread' }, io);
-      options.onEvent({ type: 'item.completed', item: { type: 'agent_message', text: 'reviewed' } }, io);
-      options.onEvent({ type: 'turn.completed' }, io);
+      assert.ok(args.includes('--skip-git-repo-check'), 'the installation may have no Git metadata');
+      assert.ok(!args.includes("windows.sandbox='mxc'"), 'the default sandbox is used unless MXC is requested');
+      codexEvents().run(_exe, args, options);
     },
   });
-  assert.deepEqual(result, { model: null, review: 'reviewed', effortRequested: 'high', effortApplied: null });
+  assert.deepEqual(result, { model: null, review: 'reviewed', sandbox: 'default', effortRequested: 'high', effortApplied: null });
 
-  await assert.rejects(reviewWithCodex('codex', {}, 'review', false, {
+  await assert.rejects(reviewWithCodex('codex', {}, 'review', undefined, {
     listServers: () => [server],
-    check: () => assert.fail('should not start sandbox or launch with active MCP'),
+    run: () => assert.fail('should not launch with active MCP'),
   }), /still reports active/);
-  await assert.rejects(reviewWithCodex('codex', {}, 'review', false, {
+  await assert.rejects(reviewWithCodex('codex', {}, 'review', undefined, {
     listServers: () => [],
-    check: () => 'HANSAM_READ_ONLY',
     run(_exe, _args, options) {
       options.onEvent({ type: 'thread.started', thread_id: 'real-thread' }, { ready() {} });
       options.onEvent({ type: 'turn.failed' }, {});
     },
   }), /completed review/);
+  await assert.rejects(reviewWithCodex('codex', {}, 'review', undefined, {
+    listServers: () => [], ...codexEvents('  '),
+  }), /completed review/);
+});
+
+test('Codex Reviewer passes the explicit MXC choice to MCP checks and the review without probing or retrying', async () => {
+  for (const [windowsMxc, expected] of [[true, true], [false, false], [undefined, false]]) {
+    const seen = [];
+    let runs = 0;
+    const result = await reviewWithCodex('codex', {}, 'review', windowsMxc, {
+      listServers(_exe, args) {
+        seen.push(args.includes("windows.sandbox='mxc'"));
+        return [];
+      },
+      run(exe, args, options) {
+        runs += 1;
+        assert.equal(args.includes("windows.sandbox='mxc'"), expected);
+        codexEvents().run(exe, args, options);
+      },
+    });
+    assert.deepEqual(seen, [expected]);
+    assert.equal(runs, 1);
+    assert.equal(result.sandbox, expected ? 'mxc' : 'default');
+  }
 });
 
 test('launcher entry points return a single sanitized error JSON for invalid requests', () => {
   for (const [script, args, input] of [
     ['./agents/run-reviewer.mjs', [], '{"token":"do-not-print"}'],
     ['./cycle/start-claude-round.mjs', ['-'], '{"prompt":"do-not-print"}'],
+    ['./cycle/start-codex-round.mjs', ['-'], '{"prompt":"do-not-print"}'],
   ]) {
     const result = spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], {
       input, encoding: 'utf8', windowsHide: true,
@@ -181,4 +240,125 @@ test('launcher entry points return a single sanitized error JSON for invalid req
     assert.equal(body.ok, false);
     assert.equal(body.stage, 'input');
   }
+});
+
+test('Claude round launcher runs in the executing worktree, not the installation', () => {
+  const launcher = fileURLToPath(new URL('./cycle/start-claude-round.mjs', import.meta.url));
+  const installRoot = realpathSync.native(fileURLToPath(new URL('../', import.meta.url)));
+  const directory = mkdtempSync(join(tmpdir(), 'hansam-round-launch-'));
+  try {
+    const worktree = join(directory, 'work tree');
+    mkdirSync(worktree);
+    const git = (cwd) => execFileSync('git', ['init', '-q'], { cwd, windowsHide: true });
+    git(worktree);
+    const other = join(directory, 'other repository');
+    mkdirSync(other);
+    git(other);
+    const release = JSON.parse(readFileSync(join(installRoot, '.claude-plugin', 'plugin.json'), 'utf8')).version;
+    const dispatch = {
+      runId: 'run', prompt: 'prompt', installRoot, release, project: worktree, worktree,
+      entrySkill: join(installRoot, '.agents', 'skills', 'hansam', 'SKILL.md'),
+      workflow: join(installRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md'),
+      roundDispatch: { id: 'dispatch', number: 1, claimedBy: null },
+    };
+    const run = (value) => spawnSync(process.execPath, [launcher, '-', '--executable', join(directory, 'missing-claude.exe')], {
+      input: JSON.stringify(value), encoding: 'utf8', windowsHide: true,
+    });
+    // A valid dispatch passes validation and fails only at the CLI lookup.
+    let body = JSON.parse(run(dispatch).stdout);
+    assert.equal(body.ok, false);
+    assert.match(body.reason, /unavailable/);
+    for (const broken of [
+      { ...dispatch, installRoot: directory },
+      { ...dispatch, entrySkill: join(directory, 'SKILL.md') },
+      { ...dispatch, worktree: join(directory, 'missing') },
+      { ...dispatch, release: undefined },
+      { ...dispatch, release: '0.0.0-other' },
+      { ...dispatch, project: other },
+      { ...dispatch, worktree: undefined },
+    ]) {
+      body = JSON.parse(run(broken).stdout);
+      assert.equal(body.ok, false);
+      assert.doesNotMatch(body.reason, /unavailable/);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+
+test('Codex round launcher validates the dispatch and runs codex exec in the executing worktree', async (t) => {
+  const installRoot = realpathSync.native(fileURLToPath(new URL('../', import.meta.url)));
+  const directory = mkdtempSync(join(tmpdir(), 'hansam-codex-round-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const worktree = join(directory, 'work tree');
+  const other = join(directory, 'other repository');
+  for (const path of [worktree, other]) {
+    mkdirSync(path);
+    execFileSync('git', ['init', '-q'], { cwd: path, windowsHide: true });
+  }
+  const release = JSON.parse(readFileSync(join(installRoot, '.claude-plugin', 'plugin.json'), 'utf8')).version;
+  const dispatch = {
+    runId: 'run', prompt: '한글 프롬프트', installRoot, release, project: worktree, worktree,
+    entrySkill: join(installRoot, '.agents', 'skills', 'hansam', 'SKILL.md'),
+    workflow: join(installRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md'),
+    roundDispatch: { id: 'dispatch', number: 2, claimedBy: null },
+  };
+  const start = async (value, extra = [], events = ['thread', 'completed'], exitError = false) => {
+    const file = join(directory, 'dispatch.json');
+    writeFileSync(file, JSON.stringify(value));
+    const printed = [];
+    const calls = [];
+    const code = await startCodexRound([file, '--executable', process.execPath, ...extra], {
+      print: (line) => printed.push(line),
+      async run(executable, args, options) {
+        calls.push({ executable, args, options });
+        const io = { ready() {} };
+        if (events.includes('thread')) options.onEvent({ type: 'thread.started', thread_id: 'codex-thread-1' }, io);
+        if (events.includes('completed')) options.onEvent({ type: 'turn.completed' }, io);
+        if (events.includes('failed')) options.onEvent({ type: 'turn.failed' }, io);
+        if (exitError) throw new CliFailure('process', 'The CLI exited unsuccessfully (7).');
+      },
+    });
+    return { code, printed, calls };
+  };
+
+  const normal = await start(dispatch);
+  assert.equal(normal.code, 0);
+  const identity = { execution: 'codex-cli', runId: 'run', round: 2, dispatchId: 'dispatch' };
+  assert.deepEqual(normal.printed, [
+    { type: 'hansam.round.started', ...identity, sessionId: 'codex-thread-1' },
+    { type: 'hansam.round.exited', ...identity, sessionId: 'codex-thread-1', ok: true, turn: 'turn.completed' },
+  ]);
+  const [{ args, options }] = normal.calls;
+  assert.deepEqual(args, ['exec', '--json', '-C', realpathSync.native(worktree), '-']);
+  assert.equal(options.cwd, realpathSync.native(worktree));
+  assert.equal(options.input, '한글 프롬프트');
+
+  const added = join(directory, 'approved project');
+  const withOptions = await start(dispatch, ['--mxc', '--auto-review', '--add-project', added, '--raw-events']);
+  assert.deepEqual(withOptions.calls[0].args, ['-c', 'windows.sandbox=mxc', 'exec', '--json', '-C',
+    realpathSync.native(worktree), '--approve-for-me', '--add-dir', added, '-']);
+  assert.equal(withOptions.printed.filter(({ type }) => type.startsWith('thread') || type.startsWith('turn')).length, 2);
+
+  // A failed turn, a missing session or a failing process is never reported as a completed round.
+  for (const [events, exitError] of [[['thread', 'failed'], false], [['completed'], false], [['thread'], false],
+    [['thread', 'completed'], true]]) {
+    const result = await start(dispatch, [], events, exitError);
+    assert.equal(result.code, 1, JSON.stringify(events));
+    assert.equal(result.printed.at(-1).ok, false);
+  }
+
+  const rejected = async (value, extra = []) => {
+    const result = await start(value, extra);
+    assert.equal(result.code, 1);
+    assert.equal(result.calls.length, 0, 'Codex is not started');
+    assert.equal(result.printed.at(-1).ok, false);
+  };
+  await rejected(dispatch, ['--add-project', 'relative/path']);
+  for (const broken of [
+    { ...dispatch, installRoot: directory }, { ...dispatch, entrySkill: join(directory, 'SKILL.md') },
+    { ...dispatch, worktree: join(directory, 'missing') }, { ...dispatch, release: '0.0.0-other' },
+    { ...dispatch, project: other }, { ...dispatch, roundDispatch: { ...dispatch.roundDispatch, claimedBy: 'session' } },
+  ]) await rejected(broken);
 });

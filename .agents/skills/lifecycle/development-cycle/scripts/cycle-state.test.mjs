@@ -12,6 +12,8 @@ import { promisify } from 'node:util';
 
 const cli = fileURLToPath(new URL('./cycle-state.mjs', import.meta.url));
 const runAsync = promisify(execFile);
+const installedRelease = JSON.parse(readFileSync(
+  new URL('../../../../../.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
 
 function cycle(runId, overrides = {}) {
   return { version: 1, runId, requested: 1, completed: 0, stage: 'selection', ...overrides };
@@ -69,41 +71,59 @@ const request = { evidence: '사용자 요청 · 예제 프로젝트 사이클 2
 test('independent sessions complete exactly one round each on the same run', async (t) => {
   const { primary, worktree } = fixture(t, { linked: true });
   const { lock } = ok(primary, ['start', 'manager'], cycle('batch', { requested: 2 }));
-  const first = ok(primary, ['dispatch', lock.token], request);
+  // The first round is handed to the linked worktree; the state stays in the primary worktree.
+  const first = ok(worktree, ['dispatch', lock.token], request);
   assert.equal(first.roundDispatch.number, 1);
+  assert.equal(first.roundDispatch.worktree, realpathSync.native(worktree));
   assert.match(first.prompt, /사이클 2회 시작/);
   const handoff = JSON.parse(first.prompt.split('\n').at(-1));
-  const hansamRoot = realpathSync.native(join(dirname(cli), '../../../../..'));
-  assert.equal(first.hansamRoot, hansamRoot);
-  assert.equal(handoff.hansamRoot, hansamRoot);
+  const installRoot = realpathSync.native(join(dirname(cli), '../../../../..'));
+  const release = JSON.parse(readFileSync(join(installRoot, '.claude-plugin', 'plugin.json'), 'utf8')).version;
+  assert.equal(first.installRoot, installRoot);
+  assert.equal(handoff.installRoot, installRoot);
   assert.equal(handoff.project, realpathSync.native(primary));
-  assert.equal(handoff.workflow, join(hansamRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md'));
+  assert.equal(handoff.worktree, realpathSync.native(worktree));
+  assert.equal(handoff.release, release);
+  assert.equal(first.release, release);
+  assert.equal(handoff.entrySkill, join(installRoot, '.agents', 'skills', 'hansam', 'SKILL.md'));
+  assert.equal(handoff.workflow, join(installRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md'));
   assert.equal(first.workflow, handoff.workflow);
   assert.equal(first.project, handoff.project);
+  assert.match(readFileSync(handoff.entrySkill, 'utf8'), /^name: hansam$/m);
   assert.match(readFileSync(handoff.workflow, 'utf8'), /## 독립 회차 실행/);
   rejected(primary, ['save', lock.token], /active round session/, { completed: 1 });
   ok(primary, ['release', lock.token]);
-  rejected(primary, ['claim', 'manager', 'batch', first.roundDispatch.id], /managing session/);
+  rejected(worktree, ['claim', 'manager', 'batch', first.roundDispatch.id], /managing session/);
+  // Another checkout of the same repository cannot consume the handoff.
+  rejected(primary, ['claim', 'wrong-checkout', 'batch', first.roundDispatch.id], /handed off for the worktree/);
+  assert.equal(ok(primary, ['status']).lock, null);
 
   const claims = await Promise.all(['first-a', 'first-b'].map((id) =>
     compete(worktree, ['claim', id, 'batch', first.roundDispatch.id])));
   const winners = claims.filter((claim) => claim.result);
   assert.equal(winners.length, 1);
   const firstLock = winners[0].result.lock;
-  rejected(primary, ['dispatch', firstLock.token], /cannot dispatch/, request);
-  rejected(primary, ['save', firstLock.token], /completed round/, { completed: 2, stage: 'complete' });
-  ok(primary, ['save', firstLock.token], { completed: 1, stage: 'round-boundary' });
-  ok(primary, ['release', firstLock.token]);
+  rejected(worktree, ['dispatch', firstLock.token], /cannot dispatch/, request);
+  rejected(primary, ['save', firstLock.token], /handed off for the worktree/, { completed: 1, stage: 'round-boundary' });
+  rejected(worktree, ['save', firstLock.token], /completed round/, { completed: 2, stage: 'complete' });
+  ok(worktree, ['save', firstLock.token], { completed: 1, stage: 'round-boundary' });
+  ok(worktree, ['release', firstLock.token]);
 
   const resumed = ok(primary, ['resume', 'manager', 'batch']);
   const second = ok(primary, ['dispatch', resumed.lock.token], request);
   ok(primary, ['release', resumed.lock.token]);
   assert.equal(second.roundDispatch.number, 2);
+  assert.equal(second.roundDispatch.worktree, realpathSync.native(primary));
   rejected(primary, ['claim', 'late-first', 'batch', first.roundDispatch.id], /stale/);
-  const worker = ok(worktree, ['claim', 'second', 'batch', second.roundDispatch.id]);
+  rejected(worktree, ['claim', 'second', 'batch', second.roundDispatch.id], /handed off for the worktree/);
+  const worker = ok(primary, ['claim', 'second', 'batch', second.roundDispatch.id]);
   assert.equal(worker.state.stage, 'selection');
-  ok(primary, ['save', worker.lock.token], { completed: 2, stage: 'complete' });
   ok(primary, ['release', worker.lock.token]);
+  // An interrupted round session resumes only from the worktree it was handed.
+  rejected(worktree, ['resume', 'second', 'batch'], /handed off for the worktree/);
+  const again = ok(primary, ['resume', 'second', 'batch']);
+  ok(primary, ['save', again.lock.token], { completed: 2, stage: 'complete' });
+  ok(primary, ['release', again.lock.token]);
   const { state, lock: remainingLock } = ok(primary, ['status']);
   assert.equal(remainingLock, null);
   assert.equal(state.completed, 2);
@@ -237,6 +257,7 @@ test('recover a legacy lock and retain all unfinished state, including unknown f
   const { primary, worktree, stateDir, statePath, lockPath } = fixture(t, { linked: true });
   mkdirSync(stateDir);
   const legacy = cycle('legacy', {
+    hansamRelease: installedRelease,
     stage: 'publication',
     pendingOperation: { type: 'push', branch: 'feature/EX-1' },
     legacyDetail: { key: 'EX-1' },
@@ -266,6 +287,7 @@ test('simultaneous resume has one winner and preserves the state', async (t) => 
   const { primary, worktree } = fixture(t, { linked: true });
   const state = cycle('shared');
   const owner = ok(primary, ['start', 'old-session'], state).lock;
+  state.hansamRelease = installedRelease;
   ok(primary, ['release', owner.token]);
 
   const results = await Promise.all([
@@ -333,4 +355,108 @@ test('refuse corrupt state, unignored and tracked paths', (t) => {
   rejected(primary, ['resume', 'session-1', 'invalid'], /Invalid JSON/);
   assert.equal(readFileSync(statePath, 'utf8'), 'invalid JSON');
   assert.equal(existsSync(lockPath), false);
+});
+
+test('handoff names the executing worktree separately from the state-owning primary worktree', (t) => {
+  const { primary, worktree } = fixture(t, { linked: true });
+  const { lock } = ok(worktree, ['start', 'manager'], cycle('linked'));
+  const dispatched = ok(worktree, ['dispatch', lock.token], request);
+  assert.equal(dispatched.project, realpathSync.native(primary));
+  assert.equal(dispatched.worktree, realpathSync.native(worktree));
+  const handoff = JSON.parse(dispatched.prompt.split('\n').at(-1));
+  assert.equal(handoff.project, dispatched.project);
+  assert.equal(handoff.worktree, dispatched.worktree);
+  assert.match(dispatched.prompt, /entrySkill/);
+  assert.equal(existsSync(join(primary, '.hansam-cycle', 'project-cycle.json')), true);
+  assert.equal(existsSync(join(worktree, '.hansam-cycle')), false);
+});
+
+function installation(t, version) {
+  const parent = realpathSync.native(tmpdir());
+  const root = mkdtempSync(join(parent, 'hansam-install-test-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = join(dirname(cli), '../../../../..');
+  for (const path of ['.agents/skills/lifecycle/development-cycle/scripts/cycle-state.mjs',
+    '.agents/skills/lifecycle/development-cycle/SKILL.md', '.agents/skills/hansam/SKILL.md']) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), readFileSync(join(source, path)));
+  }
+  const manifest = join(root, '.claude-plugin', 'plugin.json');
+  mkdirSync(dirname(manifest));
+  const setVersion = (value) => writeFileSync(manifest, JSON.stringify({ name: 'hansam', version: value }));
+  setVersion(version);
+  return {
+    setVersion,
+    cli: join(root, '.agents/skills/lifecycle/development-cycle/scripts/cycle-state.mjs'),
+  };
+}
+
+function viaInstall(installed, worktree, args, input) {
+  const result = spawnSync(process.execPath, [installed.cli, worktree, ...args], {
+    encoding: 'utf8', input: input === undefined ? undefined : JSON.stringify(input), windowsHide: true,
+  });
+  return result;
+}
+
+test('a run keeps its starting Hansam release and other releases cannot continue it', (t) => {
+  const { primary } = fixture(t);
+  const installed = installation(t, '3.0.0');
+  const run = (args, input) => viaInstall(installed, primary, args, input);
+  const okRun = (args, input) => {
+    const result = run(args, input);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+
+  assert.match(run(['start', 'manager'], cycle('forged', { hansamRelease: '9.9.9' })).stderr, /recorded by start/);
+  const { lock, state } = okRun(['start', 'manager'], cycle('release-run', { requested: 2 }));
+  assert.equal(state.hansamRelease, '3.0.0');
+  assert.equal(okRun(['dispatch', lock.token], request).release, '3.0.0');
+  assert.equal(run(['save', lock.token], { hansamRelease: '3.0.1' }).status, 1);
+  okRun(['release', lock.token]);
+
+  // An update while a lock is held must also stop dispatch and save, and status reports both releases.
+  const held = okRun(['resume', 'manager', 'release-run']);
+  installed.setVersion('3.0.1');
+  for (const [args, input] of [[['dispatch', held.lock.token], request], [['save', held.lock.token], { stage: 'x' }]]) {
+    const result = run(args, input);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /started with Hansam 3\.0\.0.*installed release is 3\.0\.1/);
+  }
+  const status = okRun(['status']);
+  assert.equal(status.installedRelease, '3.0.1');
+  assert.equal(status.state.hansamRelease, '3.0.0');
+  installed.setVersion('3.0.0');
+  okRun(['release', held.lock.token]);
+  assert.match(run(['start', 'other'], cycle('another')).stderr, /unfinished cycle exists/);
+  installed.setVersion('3.0.1');
+  assert.match(run(['start', 'other'], cycle('another')).stderr, /finish it with that release/);
+  for (const args of [['resume', 'manager', 'release-run'], ['claim', 'late', 'release-run', 'unused']]) {
+    const result = run(args);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /started with Hansam 3\.0\.0.*installed release is 3\.0\.1/);
+  }
+  assert.equal(okRun(['status']).state.hansamRelease, '3.0.0');
+  assert.equal(JSON.parse(readFileSync(join(primary, '.hansam-cycle', 'project-cycle.json'), 'utf8')).completed, 0);
+
+  installed.setVersion('3.0.0');
+  const resumed = okRun(['resume', 'manager', 'release-run']);
+  okRun(['release', resumed.lock.token]);
+});
+
+test('an unfinished run without a recorded release is left to the release that started it', (t) => {
+  const { primary, stateDir, statePath } = fixture(t);
+  mkdirSync(stateDir);
+  // A v2 handoff has neither a release nor a worktree; the release message must still win.
+  writeFileSync(statePath, JSON.stringify(cycle('legacy', {
+    requested: 2, roundDispatch: { id: 'old', number: 1, issuedBy: 'manager', claimedBy: 'worker' },
+  })));
+  const installed = installation(t, '3.0.0');
+  for (const args of [['resume', 'worker', 'legacy'], ['claim', 'other', 'legacy', 'old']]) {
+    const result = viaInstall(installed, primary, args);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /no recorded Hansam release/);
+  }
+  assert.equal(viaInstall(installed, primary, ['status']).status, 0);
+  assert.equal(existsSync(join(stateDir, 'project-cycle.lock')), false);
 });

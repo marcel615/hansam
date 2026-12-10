@@ -7,7 +7,7 @@ import { CliFailure, resolveCli, runJsonLines } from '../cli-process.mjs';
 import { runClaudeSession } from '../claude-session.mjs';
 import { isMapping, reviewerConfig } from './read-agent-config.mjs';
 
-const hansamRoot = realpathSync.native(fileURLToPath(new URL('../../', import.meta.url)));
+const installRoot = realpathSync.native(fileURLToPath(new URL('../../', import.meta.url)));
 const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value);
 
 function codexCheck(executable, args, cwd) {
@@ -20,7 +20,7 @@ function codexCheck(executable, args, cwd) {
 }
 
 function codexServers(executable, options) {
-  const raw = codexCheck(executable, [...options, 'mcp', 'list', '--json'], hansamRoot);
+  const raw = codexCheck(executable, [...options, 'mcp', 'list', '--json'], installRoot);
   try {
     const servers = JSON.parse(raw);
     if (Array.isArray(servers) && servers.every((server) => typeof server?.enabled === 'boolean')) return servers;
@@ -45,25 +45,21 @@ function disabledServer(server) {
   return ['-c', 'mcp_servers.' + server.name + '={enabled=false,' + transport[server.transport.type] + '}'];
 }
 
-export async function reviewWithCodex(executable, config, prompt, windowsMxc = false, {
-  check = codexCheck, listServers = codexServers, run = runJsonLines,
+// windowsMxc: true selects the official MXC sandbox on Windows, false or omitted the default one. There is no
+// automatic probing or retry; the setting that works on the host is passed explicitly.
+export async function reviewWithCodex(executable, config, prompt, windowsMxc, {
+  listServers = codexServers, run = runJsonLines,
 } = {}) {
   const options = [
-    '-c', "approval_policy='never'", '-c', "web_search='disabled'",
+    '-c', "approval_policy='never'", '-c', "web_search='disabled'", '-c', 'project_doc_max_bytes=0',
     ...['apps', 'plugins', 'hooks', 'request_permissions_tool', 'multi_agent', 'multi_agent_v2']
       .flatMap((feature) => ['--disable', feature]),
+    ...(windowsMxc === true ? ['-c', "windows.sandbox='mxc'"] : []),
   ];
-  if (windowsMxc) options.push('-c', "windows.sandbox='mxc'");
   const active = listServers(executable, options).filter(({ enabled }) => enabled);
   options.push(...active.flatMap(disabledServer));
   if (active.length && listServers(executable, options).some(({ enabled }) => enabled)) {
     throw new CliFailure('permissions', 'Codex still reports active MCP servers.');
-  }
-  const echo = process.platform === 'win32' ? ['cmd.exe', '/d', '/c', 'echo HANSAM_READ_ONLY'] : ['/bin/echo', 'HANSAM_READ_ONLY'];
-  const probe = check(executable, [...options, 'sandbox', '--include-managed-config', '--permission-profile', ':read-only',
-    '--', ...echo], hansamRoot);
-  if (probe.trim() !== 'HANSAM_READ_ONLY') {
-    throw new CliFailure('permissions', 'Codex did not confirm the read-only sandbox probe.');
   }
 
   const modelArgs = [];
@@ -74,9 +70,10 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc = f
   let completed = false;
   let failed = false;
   let body;
+  // The installation may be a plain directory without Git metadata; the sandbox stays read-only.
   await run(executable, [...options, 'exec', '--ignore-user-config', '--ephemeral', '--strict-config',
-    '--sandbox', 'read-only', '--json', ...modelArgs, '-'], {
-    cwd: hansamRoot, input: prompt,
+    '--skip-git-repo-check', '--sandbox', 'read-only', '--json', ...modelArgs, '-'], {
+    cwd: installRoot, input: prompt,
     onEvent(event, { ready }) {
       if (event.type === 'thread.started' && typeof event.thread_id === 'string' && event.thread_id) {
         sessionId = event.thread_id;
@@ -94,7 +91,8 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc = f
   if (!sessionId || failed || !completed || typeof body !== 'string' || !body.trim()) {
     throw new CliFailure('result', 'Codex exited without a completed review.');
   }
-  return { model: model ?? null, review: body, effortRequested: config.effort ?? null, effortApplied: null };
+  return { model: model ?? null, review: body, sandbox: windowsMxc === true ? 'mxc' : 'default',
+    effortRequested: config.effort ?? null, effortApplied: null };
 }
 
 export async function reviewWithClaude(executable, config, project, prompt, run = runClaudeSession) {
@@ -106,9 +104,9 @@ export async function reviewWithClaude(executable, config, project, prompt, run 
   ];
   if (config.model) args.push('--model=' + config.model);
   if (config.effort) args.push('--effort=' + config.effort);
-  if (project !== hansamRoot) args.push('--add-dir', project);
+  if (project !== installRoot) args.push('--add-dir', project);
   const result = await run(executable, args, {
-    cwd: hansamRoot, sessionId: randomUUID(), permissionMode: 'dontAsk', model: config.model,
+    cwd: installRoot, sessionId: randomUUID(), permissionMode: 'dontAsk', model: config.model,
     prompt, isolated: true,
   });
   return { model: result.model, review: result.summary, effortRequested: config.effort ?? null, effortApplied: null };
@@ -137,12 +135,14 @@ async function main() {
     if (!statSync(project).isDirectory()) throw new CliFailure('input', 'Review project is not a directory.');
 
     const executable = resolveCli(config.provider, request.executable);
-    const role = join(hansamRoot, 'docs', 'agent-roles', 'reviewer.md');
+    const role = join(installRoot, 'docs', 'agent-roles', 'reviewer.md');
     const rolePrompt = [
       'Hansam의 독립 Reviewer입니다. 파일과 외부 상태를 변경하거나 추가 위임하지 마세요.',
-      '공통 지침: ' + join(hansamRoot, 'AGENTS.md'), '역할 지침: ' + role, '검토 대상: ' + project,
-      '기준 SHA: ' + request.baseSha, '검토 SHA: ' + request.headSha,
-      '파일 읽기만 가능한 환경에는 Main이 검증된 diff와 근거를 제공합니다.',
+      '공통 지침: ' + join(installRoot, '.agents', 'skills', 'hansam', 'SKILL.md'), '역할 지침: ' + role,
+      'Code Review Skill: ' + join(installRoot, '.agents', 'skills', 'engineering', 'code-review', 'SKILL.md'),
+      '검토 대상: ' + project, '기준 SHA: ' + request.baseSha, '검토 SHA: ' + request.headSha,
+      '역할 지침과 Code Review Skill, 필요한 Engineering Knowledge·관례, 대상 코드를 직접 읽고 독립적으로 검토하세요. '
+        + '읽지 못한 자료가 있으면 결과 첫머리에 그 목록과 영향을 밝히세요. Main이 전달한 diff와 근거는 참고 자료입니다.',
       request.prompt,
     ].join('\n');
     const result = config.provider === 'codex'

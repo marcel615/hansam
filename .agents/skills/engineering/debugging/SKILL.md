@@ -1,6 +1,7 @@
 ---
 name: debugging
 description: 실패를 재현하고 가설을 반증해 오류, 회귀, 간헐적 문제의 원인을 찾는다.
+disable-model-invocation: true
 ---
 
 # 디버깅

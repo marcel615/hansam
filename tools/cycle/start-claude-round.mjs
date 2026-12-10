@@ -1,14 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, realpathSync, statSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CliFailure, resolveCli } from '../cli-process.mjs';
-import { runClaudeSession } from '../claude-session.mjs';
-
-function isText(value) {
-  return typeof value === 'string' && value.trim() !== '';
-}
+import { installReadRule, runClaudeSession } from '../claude-session.mjs';
+import { print, readDispatch } from './dispatch.mjs';
 
 function launchSettings(settings) {
   if (settings === null || settings === undefined) return [];
@@ -24,8 +18,6 @@ function launchSettings(settings) {
   });
 }
 
-const print = (value) => console.log(JSON.stringify(value));
-
 let identity;
 let liveSessionId;
 try {
@@ -33,45 +25,26 @@ try {
     allowPositionals: true,
     options: {
       'add-project': { type: 'boolean' },
-      'load-plugin': { type: 'boolean' },
       executable: { type: 'string' },
     },
   });
   if (positionals.length !== 1) {
-    throw new CliFailure('input', 'Usage: node start-claude-round.mjs <dispatch.json|-> [--add-project] [--load-plugin] [--executable <path>]');
+    throw new CliFailure('input', 'Usage: node start-claude-round.mjs <dispatch.json|-> [--add-project] [--executable <path>]');
   }
-  const raw = readFileSync(positionals[0] === '-' ? 0 : positionals[0], 'utf8');
-  let dispatch;
-  try {
-    dispatch = JSON.parse(raw.replace(/^\uFEFF/, ''));
-  } catch {
-    throw new CliFailure('input', 'Expected a UTF-8 cycle-state dispatch JSON object.');
-  }
-  const round = dispatch?.roundDispatch;
-  if (!isText(dispatch?.runId) || !isText(dispatch.prompt) || typeof dispatch.hansamRoot !== 'string'
-      || !isAbsolute(dispatch.hansamRoot) || typeof dispatch.project !== 'string' || !isAbsolute(dispatch.project)
-      || !isText(round?.id) || !Number.isSafeInteger(round.number) || round.number < 1 || round.claimedBy !== null) {
-    throw new CliFailure('input', 'Pass the current unclaimed cycle-state dispatch result.');
-  }
-  const hansamRoot = realpathSync.native(fileURLToPath(new URL('../../', import.meta.url)));
-  const workflow = join(hansamRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md');
-  if (realpathSync.native(dispatch.hansamRoot) !== hansamRoot || dispatch.workflow !== workflow
-      || !statSync(workflow).isFile()) {
-    throw new CliFailure('input', 'The dispatch must use this launcher checkout and its workflow.');
-  }
-  const project = realpathSync.native(dispatch.project);
-  if (!statSync(project).isDirectory()) throw new CliFailure('input', 'Dispatch project is not a directory.');
+  const { dispatch, round, installRoot, worktree, project } = readDispatch(positionals[0]);
 
   const executable = resolveCli('claude', values.executable);
   const args = ['--permission-prompts', 'none', ...launchSettings(dispatch.roundLaunch)];
-  if (values['load-plugin']) args.push('--plugin-dir', hansamRoot);
-  if (values['add-project'] && project !== hansamRoot) args.push('--add-dir', project);
+  // Pin the starting release's skills and allow reading only this installation from the worktree.
+  // A Read rule grants no write access, unlike an added working directory.
+  args.push('--plugin-dir', installRoot, '--allowedTools=' + installReadRule(installRoot));
+  if (values['add-project'] && project !== worktree) args.push('--add-dir', project);
   const sessionId = randomUUID();
   identity = { execution: 'claude-cli', runId: dispatch.runId, round: round.number, dispatchId: round.id };
   const prompt = '이 회차의 실제 Claude Code 세션 ID는 ' + sessionId
     + ' 입니다. claim에 이 ID를 사용하세요.\n\n' + dispatch.prompt;
   const result = await runClaudeSession(executable, args, {
-    cwd: hansamRoot, env: { ...process.env, BASH_DEFAULT_TIMEOUT_MS: '900000' },
+    cwd: worktree, env: { ...process.env, BASH_DEFAULT_TIMEOUT_MS: '900000' },
     sessionId, permissionMode: dispatch.roundLaunch?.permissionMode, model: dispatch.roundLaunch?.model, prompt,
     onStart(event) {
       liveSessionId = event.session_id;

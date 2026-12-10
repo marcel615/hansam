@@ -1,12 +1,11 @@
 {
   "name": "hansam",
-  "description": "Hansam Skills shared with Codex. Common instructions are in AGENTS.md.",
+  "version": "3.0.0-dev",
+  "description": "Hansam: personal AI software engineer workflow for Claude Code and Codex. Start with /hansam.",
+  "author": { "name": "hansam" },
   "skills": [
     "./.agents/skills",
     "./.agents/skills/engineering",
     "./.agents/skills/lifecycle"
-  ],
-  "agents": [
-    "./.claude-plugin/agents/reviewer.md"
   ]
 }
