@@ -48,30 +48,35 @@ try {
     throw new CliFailure('input', 'Expected a UTF-8 cycle-state dispatch JSON object.');
   }
   const round = dispatch?.roundDispatch;
-  if (!isText(dispatch?.runId) || !isText(dispatch.prompt) || typeof dispatch.hansamRoot !== 'string'
-      || !isAbsolute(dispatch.hansamRoot) || typeof dispatch.project !== 'string' || !isAbsolute(dispatch.project)
+  const absolute = (value) => typeof value === 'string' && isAbsolute(value);
+  if (!isText(dispatch?.runId) || !isText(dispatch.prompt) || !absolute(dispatch.installRoot)
+      || !absolute(dispatch.project) || !absolute(dispatch.worktree) || !isText(dispatch.release)
       || !isText(round?.id) || !Number.isSafeInteger(round.number) || round.number < 1 || round.claimedBy !== null) {
     throw new CliFailure('input', 'Pass the current unclaimed cycle-state dispatch result.');
   }
-  const hansamRoot = realpathSync.native(fileURLToPath(new URL('../../', import.meta.url)));
-  const workflow = join(hansamRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md');
-  if (realpathSync.native(dispatch.hansamRoot) !== hansamRoot || dispatch.workflow !== workflow
-      || !statSync(workflow).isFile()) {
-    throw new CliFailure('input', 'The dispatch must use this launcher checkout and its workflow.');
+  const installRoot = realpathSync.native(fileURLToPath(new URL('../../', import.meta.url)));
+  const entrySkill = join(installRoot, '.agents', 'skills', 'hansam', 'SKILL.md');
+  const workflow = join(installRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md');
+  if (realpathSync.native(dispatch.installRoot) !== installRoot || dispatch.entrySkill !== entrySkill
+      || dispatch.workflow !== workflow || !statSync(entrySkill).isFile() || !statSync(workflow).isFile()) {
+    throw new CliFailure('input', 'The dispatch must use this installation and its entry skill and workflow.');
   }
+  const worktree = realpathSync.native(dispatch.worktree);
   const project = realpathSync.native(dispatch.project);
-  if (!statSync(project).isDirectory()) throw new CliFailure('input', 'Dispatch project is not a directory.');
+  if (!statSync(worktree).isDirectory() || !statSync(project).isDirectory()) {
+    throw new CliFailure('input', 'Dispatch worktree and project must be directories.');
+  }
 
   const executable = resolveCli('claude', values.executable);
   const args = ['--permission-prompts', 'none', ...launchSettings(dispatch.roundLaunch)];
-  if (values['load-plugin']) args.push('--plugin-dir', hansamRoot);
-  if (values['add-project'] && project !== hansamRoot) args.push('--add-dir', project);
+  if (values['load-plugin']) args.push('--plugin-dir', installRoot);
+  if (values['add-project'] && project !== worktree) args.push('--add-dir', project);
   const sessionId = randomUUID();
   identity = { execution: 'claude-cli', runId: dispatch.runId, round: round.number, dispatchId: round.id };
   const prompt = '이 회차의 실제 Claude Code 세션 ID는 ' + sessionId
     + ' 입니다. claim에 이 ID를 사용하세요.\n\n' + dispatch.prompt;
   const result = await runClaudeSession(executable, args, {
-    cwd: hansamRoot, env: { ...process.env, BASH_DEFAULT_TIMEOUT_MS: '900000' },
+    cwd: worktree, env: { ...process.env, BASH_DEFAULT_TIMEOUT_MS: '900000' },
     sessionId, permissionMode: dispatch.roundLaunch?.permissionMode, model: dispatch.roundLaunch?.model, prompt,
     onStart(event) {
       liveSessionId = event.session_id;

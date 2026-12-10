@@ -1,6 +1,7 @@
 ---
 name: project-records
 description: 명시적으로 요청받은 기획·결정·후보 또는 개선·실험 기록을 기존 프로젝트 기록에 반영한다.
+disable-model-invocation: true
 ---
 
 # 프로젝트 기록

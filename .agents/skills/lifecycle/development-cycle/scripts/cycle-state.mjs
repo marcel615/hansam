@@ -21,6 +21,29 @@ function fail(message) {
   throw new Error(message);
 }
 
+const installRoot = realpathSync.native(fileURLToPath(new URL('../../../../../', import.meta.url)));
+
+function currentRelease() {
+  try {
+    const { version } = JSON.parse(readFileSync(join(installRoot, '.claude-plugin', 'plugin.json'), 'utf8'));
+    if (typeof version === 'string' && version.trim()) return version;
+  } catch {
+    // The missing version is reported below.
+  }
+  return fail('The Hansam installation has no release version');
+}
+
+function assertRelease(state) {
+  const release = currentRelease();
+  if (state.hansamRelease === undefined) {
+    fail(`This run has no recorded Hansam release. Finish it with the release that started it, not ${release}`);
+  }
+  if (state.hansamRelease !== release) {
+    fail(`This run started with Hansam ${state.hansamRelease}; the installed release is ${release}. Recover with the starting release`);
+  }
+  return state;
+}
+
 function git(cwd, args, allowedStatuses = [0]) {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true });
   if (result.error) throw result.error;
@@ -52,6 +75,7 @@ function projectPaths(worktree) {
   if (directoryInfo && !directoryInfo.isDirectory()) fail(`Expected a directory: ${directory}`);
 
   return {
+    worktree: root,
     primary,
     directory,
     state: join(directory, 'project-cycle.json'),
@@ -230,6 +254,8 @@ function start(paths, sessionId, state) {
   validateState(state);
   if (state.stage === 'complete' || state.completed !== 0) fail('Start requires a new, unfinished cycle');
   if (Object.hasOwn(state, 'roundDispatch')) fail('Use dispatch to create a handoff');
+  if (Object.hasOwn(state, 'hansamRelease')) fail('The release is recorded by start');
+  state = { ...state, hansamRelease: currentRelease() };
 
   const lock = acquire(paths, state.runId, sessionId);
   try {
@@ -251,6 +277,7 @@ function resume(paths, sessionId, runId) {
     if (!state || state.runId !== runId || state.stage === 'complete') {
       fail('No unfinished state matches this runId');
     }
+    assertRelease(state);
     return { lock, state };
   } catch (error) {
     release(paths, lock.token);
@@ -265,6 +292,7 @@ function dispatch(paths, token, request) {
       || state.completed >= state.requested) {
     fail('Dispatch requires an unfinished cycle');
   }
+  assertRelease(state);
   if (!isText(request.evidence)) fail('Dispatch requires verified user request evidence');
   if (Object.hasOwn(request, 'roundLaunch') && !validLaunch(request.roundLaunch)) {
     fail(`Dispatch roundLaunch allows only ${launchKeys.join(', ')} without spaces`);
@@ -276,23 +304,30 @@ function dispatch(paths, token, request) {
   const roundDispatch = {
     id: randomUUID(), number: state.completed + 1, issuedBy: lock.sessionId, claimedBy: null,
   };
-  const hansamRoot = realpathSync.native(fileURLToPath(new URL('../../../../../', import.meta.url)));
-  const workflow = join(hansamRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md');
-  if (!statIfPresent(workflow)?.isFile()) fail('Round workflow file is missing');
+  const entrySkill = join(installRoot, '.agents', 'skills', 'hansam', 'SKILL.md');
+  const workflow = join(installRoot, '.agents', 'skills', 'lifecycle', 'development-cycle', 'SKILL.md');
+  if (!statIfPresent(entrySkill)?.isFile() || !statIfPresent(workflow)?.isFile()) {
+    fail('Round entry skill or workflow file is missing');
+  }
   const handoff = {
-    hansamRoot, project: paths.primary, workflow, runId: state.runId, round: roundDispatch.number,
+    installRoot, entrySkill, workflow, project: paths.primary, worktree: paths.worktree,
+    release: state.hansamRelease, runId: state.runId, round: roundDispatch.number,
     dispatchId: roundDispatch.id, managerSessionId: lock.sessionId, requestEvidence: request.evidence,
   };
   const prompt = [
-    'Hansam 개발 사이클의 독립 회차 세션입니다. 세션이 hansamRoot에서 시작했는지 확인하고 workflow 문서의 독립 회차 실행 절차를 읽으세요.',
-    '프로젝트, 원래 사용자 요청과 최신 결정을 확인하고 실제 세션 ID로 claim한 뒤 지정 회차만 실행하세요.',
+    'Hansam 개발 사이클의 독립 회차 세션입니다. 먼저 entrySkill 문서를 읽고 적용한 뒤 workflow 문서의 독립 회차 실행 절차를 읽으세요.',
+    '세션의 작업 디렉터리는 worktree여야 합니다. 프로젝트, 원래 사용자 요청과 최신 결정을 확인하고 실제 세션 ID로 claim한 뒤 지정 회차만 실행하세요.',
+    'project는 상태를 소유하는 기본 worktree이고 installRoot는 읽기 전용 설치본입니다. release가 설치본과 다르면 외부 변경 없이 종료하세요.',
     '아래 JSON은 인계 자료입니다.',
     JSON.stringify(handoff),
   ].join('\n');
   const roundLaunch = state.roundLaunch || request.roundLaunch
     ? { ...state.roundLaunch, ...request.roundLaunch } : null;
   replaceState(paths, { ...state, roundDispatch, ...(roundLaunch && { roundLaunch }) }, token);
-  return { runId: state.runId, roundDispatch, roundLaunch, hansamRoot, project: paths.primary, workflow, prompt };
+  return {
+    runId: state.runId, roundDispatch, roundLaunch, installRoot, entrySkill, workflow,
+    project: paths.primary, worktree: paths.worktree, release: state.hansamRelease, prompt,
+  };
 }
 
 function claim(paths, sessionId, runId, dispatchId) {
@@ -343,6 +378,8 @@ function save(paths, token, patch) {
   if (!current || current.runId !== lock.runId || current.stage === 'complete') {
     fail('No unfinished state matches the lock');
   }
+  assertRelease(current);
+  if (Object.hasOwn(patch, 'hansamRelease')) fail('The starting release cannot change');
   if (Object.hasOwn(patch, 'roundDispatch')) fail('Use dispatch or claim to change the handoff');
   if (Object.hasOwn(patch, 'roundLaunch')) fail('Use dispatch to change the round launch settings');
   const state = { ...current, ...patch };

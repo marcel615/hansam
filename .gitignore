@@ -1,10 +1,6 @@
+# 이전 버전의 로컬 등록 파일. 더 이상 읽지 않으며 커밋하지 않는다.
 /projects.local.yaml
 /.claude/settings.local.json
 .idea/
-/tools/verification/node_modules/
-/tools/verification/bin/
-/tools/cycle/node_modules/
-/.agents/skills/chrome-devtools-cli/
-/.agents/skills/playwright-cli/
 # Playwright CLI output (may contain credentials)
 .playwright-cli/

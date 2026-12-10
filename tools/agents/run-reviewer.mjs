@@ -7,7 +7,7 @@ import { CliFailure, resolveCli, runJsonLines } from '../cli-process.mjs';
 import { runClaudeSession } from '../claude-session.mjs';
 import { isMapping, reviewerConfig } from './read-agent-config.mjs';
 
-const hansamRoot = realpathSync.native(fileURLToPath(new URL('../../', import.meta.url)));
+const installRoot = realpathSync.native(fileURLToPath(new URL('../../', import.meta.url)));
 const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value);
 
 function codexCheck(executable, args, cwd) {
@@ -20,7 +20,7 @@ function codexCheck(executable, args, cwd) {
 }
 
 function codexServers(executable, options) {
-  const raw = codexCheck(executable, [...options, 'mcp', 'list', '--json'], hansamRoot);
+  const raw = codexCheck(executable, [...options, 'mcp', 'list', '--json'], installRoot);
   try {
     const servers = JSON.parse(raw);
     if (Array.isArray(servers) && servers.every((server) => typeof server?.enabled === 'boolean')) return servers;
@@ -61,7 +61,7 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc = f
   }
   const echo = process.platform === 'win32' ? ['cmd.exe', '/d', '/c', 'echo HANSAM_READ_ONLY'] : ['/bin/echo', 'HANSAM_READ_ONLY'];
   const probe = check(executable, [...options, 'sandbox', '--include-managed-config', '--permission-profile', ':read-only',
-    '--', ...echo], hansamRoot);
+    '--', ...echo], installRoot);
   if (probe.trim() !== 'HANSAM_READ_ONLY') {
     throw new CliFailure('permissions', 'Codex did not confirm the read-only sandbox probe.');
   }
@@ -76,7 +76,7 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc = f
   let body;
   await run(executable, [...options, 'exec', '--ignore-user-config', '--ephemeral', '--strict-config',
     '--sandbox', 'read-only', '--json', ...modelArgs, '-'], {
-    cwd: hansamRoot, input: prompt,
+    cwd: installRoot, input: prompt,
     onEvent(event, { ready }) {
       if (event.type === 'thread.started' && typeof event.thread_id === 'string' && event.thread_id) {
         sessionId = event.thread_id;
@@ -106,9 +106,9 @@ export async function reviewWithClaude(executable, config, project, prompt, run 
   ];
   if (config.model) args.push('--model=' + config.model);
   if (config.effort) args.push('--effort=' + config.effort);
-  if (project !== hansamRoot) args.push('--add-dir', project);
+  if (project !== installRoot) args.push('--add-dir', project);
   const result = await run(executable, args, {
-    cwd: hansamRoot, sessionId: randomUUID(), permissionMode: 'dontAsk', model: config.model,
+    cwd: installRoot, sessionId: randomUUID(), permissionMode: 'dontAsk', model: config.model,
     prompt, isolated: true,
   });
   return { model: result.model, review: result.summary, effortRequested: config.effort ?? null, effortApplied: null };
@@ -137,10 +137,10 @@ async function main() {
     if (!statSync(project).isDirectory()) throw new CliFailure('input', 'Review project is not a directory.');
 
     const executable = resolveCli(config.provider, request.executable);
-    const role = join(hansamRoot, 'docs', 'agent-roles', 'reviewer.md');
+    const role = join(installRoot, 'docs', 'agent-roles', 'reviewer.md');
     const rolePrompt = [
       'Hansam의 독립 Reviewer입니다. 파일과 외부 상태를 변경하거나 추가 위임하지 마세요.',
-      '공통 지침: ' + join(hansamRoot, 'AGENTS.md'), '역할 지침: ' + role, '검토 대상: ' + project,
+      '공통 지침: ' + join(installRoot, '.agents', 'skills', 'hansam', 'SKILL.md'), '역할 지침: ' + role, '검토 대상: ' + project,
       '기준 SHA: ' + request.baseSha, '검토 SHA: ' + request.headSha,
       '파일 읽기만 가능한 환경에는 Main이 검증된 diff와 근거를 제공합니다.',
       request.prompt,

@@ -1,6 +1,7 @@
 ---
 name: verification
 description: 변경 위험에 맞는 실제 검사를 실행하고 수용 조건별 결과를 증거로 판단한다.
+disable-model-invocation: true
 ---
 
 # 검증

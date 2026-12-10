@@ -1,0 +1,8 @@
+{
+  "name": "yaml",
+  "version": "2.8.3",
+  "license": "ISC",
+  "description": "Vendored from https://github.com/eemeli/yaml (npm yaml@2.8.3), CommonJS build only. Update by replacing dist/ and LICENSE with the new npm release.",
+  "type": "commonjs",
+  "main": "./dist/index.js"
+}

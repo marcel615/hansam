@@ -9,22 +9,33 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $round = $Dispatch.roundDispatch
-if (-not $Dispatch.prompt -or -not $Dispatch.hansamRoot -or -not $Dispatch.runId -or
+if (-not $Dispatch.prompt -or -not $Dispatch.installRoot -or -not $Dispatch.worktree -or -not $Dispatch.project -or
+    -not $Dispatch.release -or -not $Dispatch.runId -or
     -not $round.id -or $round.number -lt 1 -or $null -ne $round.claimedBy) {
     throw 'Pass the current unclaimed cycle-state dispatch result.'
 }
-$workflow = Join-Path $Dispatch.hansamRoot '.agents/skills/lifecycle/development-cycle/SKILL.md'
-if (-not [IO.Path]::IsPathFullyQualified($Dispatch.hansamRoot) -or
-    $Dispatch.workflow -ne $workflow -or -not (Test-Path -LiteralPath $workflow -PathType Leaf)) {
-    throw 'The dispatch must reference the current workflow.'
+$installRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
+$entrySkill = Join-Path $installRoot '.agents/skills/hansam/SKILL.md'
+$workflow = Join-Path $installRoot '.agents/skills/lifecycle/development-cycle/SKILL.md'
+foreach ($path in $Dispatch.installRoot, $Dispatch.worktree, $Dispatch.project) {
+    if (-not [IO.Path]::IsPathFullyQualified($path)) { throw 'The dispatch paths must be absolute.' }
 }
+if ((Resolve-Path -LiteralPath $Dispatch.installRoot).ProviderPath -ne $installRoot -or
+    $Dispatch.entrySkill -ne $entrySkill -or $Dispatch.workflow -ne $workflow -or
+    -not (Test-Path -LiteralPath $entrySkill -PathType Leaf) -or -not (Test-Path -LiteralPath $workflow -PathType Leaf)) {
+    throw 'The dispatch must use this installation and its entry skill and workflow.'
+}
+if (-not (Test-Path -LiteralPath $Dispatch.worktree -PathType Container)) {
+    throw 'The dispatch worktree is not a directory.'
+}
+$worktree = (Resolve-Path -LiteralPath $Dispatch.worktree).ProviderPath
 if ($AdditionalProjectRoot -and -not [IO.Path]::IsPathFullyQualified($AdditionalProjectRoot)) {
     throw 'The additional project must use an approved absolute path.'
 }
 $codex = Get-Command codex -CommandType Application | Select-Object -First 1
 $codexArgs = @()
 if ($Mxc) { $codexArgs += '-c', 'windows.sandbox=mxc' }
-$codexArgs += 'exec', '--json', '-C', $Dispatch.hansamRoot
+$codexArgs += 'exec', '--json', '-C', $worktree
 if ($AutoReview) { $codexArgs += '--approve-for-me' }
 if ($AdditionalProjectRoot) { $codexArgs += '--add-dir', $AdditionalProjectRoot }
 $codexArgs += '-'

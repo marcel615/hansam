@@ -1,7 +1,7 @@
 {
-  "name": "hansam-local",
+  "name": "hansam",
   "owner": { "name": "hansam" },
   "plugins": [
-    { "name": "hansam", "source": "./", "description": "Hansam Skills (.agents/skills) shared with Codex" }
+    { "name": "hansam", "source": "./", "description": "Hansam personal AI software engineer workflow. Start with /hansam." }
   ]
 }

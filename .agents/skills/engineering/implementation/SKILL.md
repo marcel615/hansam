@@ -1,6 +1,7 @@
 ---
 name: implementation
 description: 합의된 기능과 수정 사항을 구현하고, 동작을 보존하는 리팩터링이나 새 실행 경로의 초기 구축을 수행한다.
+disable-model-invocation: true
 ---
 
 # 구현

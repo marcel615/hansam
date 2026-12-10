@@ -1,13 +1,10 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import yaml from '../vendor/yaml/dist/index.js';
 
 export async function readYaml(path) {
   const source = readFileSync(path, 'utf8');
-  const { parseDocument } = await import('yaml').catch((error) => {
-    if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
-    throw new Error('Install the cycle tools with npm ci --prefix tools/cycle --ignore-scripts');
-  });
-  const document = parseDocument(source, { stringKeys: true, uniqueKeys: true });
+  const document = yaml.parseDocument(source, { stringKeys: true, uniqueKeys: true });
   const problem = document.errors[0] ?? document.warnings[0];
   if (problem) throw new Error(`Invalid YAML in ${path}: ${problem.code}`);
 

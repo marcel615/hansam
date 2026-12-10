@@ -1,6 +1,7 @@
 ---
 name: quality-engineering
 description: 지속적으로 적용할 구조적 제약, 검사 규칙 또는 CI 범위를 구축하거나 변경한다.
+disable-model-invocation: true
 ---
 
 # 품질 제약

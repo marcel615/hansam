@@ -1,6 +1,7 @@
 ---
 name: development-cycle
 description: 명시적으로 위임받은 개발 사이클의 기존 작업 선정, 회차 실행, 완료 및 중단 복구를 관리한다.
+disable-model-invocation: true
 ---
 
 # 개발 사이클

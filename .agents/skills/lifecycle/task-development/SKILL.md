@@ -1,6 +1,7 @@
 ---
 name: task-development
 description: 승인된 개발 Task를 착수·재개하고 구현, 검증, 독립 리뷰, PR 및 실제 머지 후 마무리를 수행한다.
+disable-model-invocation: true
 ---
 
 # Task 개발
