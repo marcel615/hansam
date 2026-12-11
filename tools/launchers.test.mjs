@@ -169,7 +169,9 @@ test('Codex Reviewer disables MCP before passing input under read-only permissio
   let mcpQueries = 0;
   const server = { name: 'local', enabled: true, transport: { type: 'stdio' } };
   const result = await reviewWithCodex('codex', { model: 'fixture', effort: 'high' }, 'review', undefined, {
+    platform: 'win32',
     listServers(_exe, args) {
+      assert.ok(args.includes('prefer_mxc'));
       if (++mcpQueries === 1) return [server];
       assert.ok(args.some((value) => value.startsWith('mcp_servers.local={enabled=false,')));
       return [{ ...server, enabled: false }];
@@ -182,11 +184,12 @@ test('Codex Reviewer disables MCP before passing input under read-only permissio
       assert.ok(args.includes("approval_policy='never'") && args.includes('project_doc_max_bytes=0'));
       assert.ok(args.includes('multi_agent_v2') && args.includes('--ignore-user-config'));
       assert.ok(args.includes('--skip-git-repo-check'), 'the installation may have no Git metadata');
-      assert.ok(!args.includes("windows.sandbox='mxc'"), 'the default sandbox is used unless MXC is requested');
+      assert.deepEqual(args.slice(args.indexOf('--enable'), args.indexOf('--enable') + 2), ['--enable', 'prefer_mxc']);
+      assert.ok(!args.includes("windows.sandbox='mxc'"), 'Codex handles the selection before the session');
       codexEvents().run(_exe, args, options);
     },
   });
-  assert.deepEqual(result, { model: null, review: 'reviewed', sandbox: 'default', effortRequested: 'high', effortApplied: null });
+  assert.deepEqual(result, { model: null, review: 'reviewed', sandbox: 'auto', effortRequested: 'high', effortApplied: null });
 
   await assert.rejects(reviewWithCodex('codex', {}, 'review', undefined, {
     listServers: () => [server],
@@ -204,24 +207,53 @@ test('Codex Reviewer disables MCP before passing input under read-only permissio
   }), /completed review/);
 });
 
-test('Codex Reviewer passes the explicit MXC choice to MCP checks and the review without probing or retrying', async () => {
-  for (const [windowsMxc, expected] of [[true, true], [false, false], [undefined, false]]) {
+test('Codex Reviewer preserves explicit Windows choices and the non-Windows default', async () => {
+  for (const [platform, windowsMxc, sandbox] of [
+    ['win32', true, 'mxc'], ['win32', false, 'default'], ['linux', undefined, 'default'],
+  ]) {
     const seen = [];
     let runs = 0;
     const result = await reviewWithCodex('codex', {}, 'review', windowsMxc, {
+      platform,
       listServers(_exe, args) {
+        assert.ok(!args.includes('prefer_mxc'));
         seen.push(args.includes("windows.sandbox='mxc'"));
         return [];
       },
       run(exe, args, options) {
         runs += 1;
-        assert.equal(args.includes("windows.sandbox='mxc'"), expected);
+        assert.ok(!args.includes('prefer_mxc'));
+        assert.equal(args.includes("windows.sandbox='mxc'"), sandbox === 'mxc');
+        assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
+        assert.ok(args.includes("approval_policy='never'"));
         codexEvents().run(exe, args, options);
       },
     });
-    assert.deepEqual(seen, [expected]);
+    assert.deepEqual(seen, [sandbox === 'mxc']);
     assert.equal(runs, 1);
-    assert.equal(result.sandbox, expected ? 'mxc' : 'default');
+    assert.equal(result.sandbox, sandbox);
+  }
+});
+
+test('Windows Codex automatic selection never relaunches a failed or unconfirmed review', async () => {
+  for (const stage of ['permissions', 'process', 'initialization', 'protocol', 'result']) {
+    let checks = 0;
+    let runs = 0;
+    await assert.rejects(reviewWithCodex('codex', {}, 'review', undefined, {
+      platform: 'win32',
+      listServers() {
+        checks += 1;
+        if (stage === 'permissions') throw new CliFailure(stage, 'MCP check failed.');
+        return [];
+      },
+      run(_exe, _args, options) {
+        runs += 1;
+        if (stage !== 'result') throw new CliFailure(stage, 'CLI failed.');
+        options.onEvent({ type: 'turn.failed' }, {});
+      },
+    }), { stage });
+    assert.equal(checks, 1);
+    assert.equal(runs, stage === 'permissions' ? 0 : 1);
   }
 });
 

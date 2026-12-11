@@ -45,16 +45,17 @@ function disabledServer(server) {
   return ['-c', 'mcp_servers.' + server.name + '={enabled=false,' + transport[server.transport.type] + '}'];
 }
 
-// windowsMxc: true selects the official MXC sandbox on Windows, false or omitted the default one. There is no
-// automatic probing or retry; the setting that works on the host is passed explicitly.
 export async function reviewWithCodex(executable, config, prompt, windowsMxc, {
-  listServers = codexServers, run = runJsonLines,
+  listServers = codexServers, run = runJsonLines, platform = process.platform,
 } = {}) {
+  const preferMxc = platform === 'win32' && windowsMxc === undefined;
   const options = [
     '-c', "approval_policy='never'", '-c', "web_search='disabled'", '-c', 'project_doc_max_bytes=0',
     ...['apps', 'plugins', 'hooks', 'request_permissions_tool', 'multi_agent', 'multi_agent_v2']
       .flatMap((feature) => ['--disable', feature]),
     ...(windowsMxc === true ? ['-c', "windows.sandbox='mxc'"] : []),
+    // Codex checks availability before selecting a backend. Generic exec failures cannot justify a retry.
+    ...(preferMxc ? ['--enable', 'prefer_mxc'] : []),
   ];
   const active = listServers(executable, options).filter(({ enabled }) => enabled);
   options.push(...active.flatMap(disabledServer));
@@ -91,7 +92,7 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc, {
   if (!sessionId || failed || !completed || typeof body !== 'string' || !body.trim()) {
     throw new CliFailure('result', 'Codex exited without a completed review.');
   }
-  return { model: model ?? null, review: body, sandbox: windowsMxc === true ? 'mxc' : 'default',
+  return { model: model ?? null, review: body, sandbox: windowsMxc === true ? 'mxc' : preferMxc ? 'auto' : 'default',
     effortRequested: config.effort ?? null, effortApplied: null };
 }
 
