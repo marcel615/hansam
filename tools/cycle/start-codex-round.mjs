@@ -5,6 +5,19 @@ import { parseArgs } from 'node:util';
 import { CliFailure, resolveCli, runJsonLines } from '../cli-process.mjs';
 import { print as printJson, readDispatch } from './dispatch.mjs';
 
+// Codex has no permission-mode flag: approvals and sandbox stay with the explicit launcher options and the user's
+// config. Only the model and reasoning effort handed over in `roundLaunch` map to documented `codex exec` options.
+function launchSettings(settings) {
+  if (settings === null || settings === undefined) return [];
+  if (Object.getPrototypeOf(settings) !== Object.prototype) throw new CliFailure('input', 'roundLaunch must be a mapping.');
+  const pattern = /^(?!-)[^\s\p{C}"'\\]+$/u;
+  const { model, effort } = settings;
+  if ([model, effort].some((value) => value !== undefined && (typeof value !== 'string' || !pattern.test(value)))) {
+    throw new CliFailure('input', 'Invalid roundLaunch setting.');
+  }
+  return [...(model ? ['-m', model] : []), ...(effort ? ['-c', 'model_reasoning_effort="' + effort + '"'] : [])];
+}
+
 // Starts one independent Codex round with `codex exec` in the dispatch worktree and reports the real thread ID.
 // Returns the process exit code; `run` and `print` are replaceable for tests.
 export async function startCodexRound(argv, { run = runJsonLines, print = printJson } = {}) {
@@ -34,7 +47,7 @@ export async function startCodexRound(argv, { run = runJsonLines, print = printJ
     const executable = resolveCli('codex', values.executable);
     const args = [];
     if (values.mxc) args.push('-c', 'windows.sandbox=mxc');
-    args.push('exec', '--json', '-C', worktree);
+    args.push('exec', '--json', '-C', worktree, ...launchSettings(dispatch.roundLaunch));
     if (values['auto-review']) args.push('--approve-for-me');
     if (values['add-project'] !== undefined) args.push('--add-dir', values['add-project']);
     args.push('-');
