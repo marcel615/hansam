@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { readYaml } from '../cycle/read-yaml.mjs';
 
 const providers = ['native', 'codex', 'claude'];
-const claudeEfforts = ['low', 'medium', 'high', 'xhigh', 'max'];
+export const claudeEfforts = ['low', 'medium', 'high', 'xhigh', 'max'];
 export const isMapping = (value) => value !== null && typeof value === 'object'
   && Object.getPrototypeOf(value) === Object.prototype;
 

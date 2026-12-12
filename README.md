@@ -30,6 +30,7 @@ codex plugin add hansam@hansam
 - Codex: `$hansam:hansam EX-21을 구현·검증하고 PR을 열어 줘. 머지는 내가 할게.`
 - 기록·사이클: `/hansam:hansam 이 기획 논의의 확정 사항을 Confluence 기록에 반영해 줘.`, `/hansam:hansam 사이클 2회 시작.`
 - 설정: `/hansam:hansam 내 Reviewer를 Codex로 설정해 줘.` [사용자 설정](docs/user-config.md)은 `~/.hansam/config.yaml`입니다.
+- Windows에서는 [Hansam Settings](docs/user-config.md#hansam-settings)를 한 번 설치하면 바탕화면에서 Reviewer 공급자·모델·추론 강도를 변경할 수 있습니다.
 
 ### 권한과 실행 환경
 
