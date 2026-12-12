@@ -2,6 +2,16 @@
 
 개발 Task는 PR 전 구현에 참여하지 않은 Reviewer를 호출한다. Hansam 사용 중 사용자가 독립 리뷰를 명시하면 개발 Task 밖에서도 이 절차를 적용한다. 일반 리뷰 요청은 [Code Review](../.agents/skills/engineering/code-review/SKILL.md)에 따라 Main이 수행할 수 있다. 독립 Reviewer에게는 기준·검토 SHA, 대상 저장소·수용 조건, 위험에 맞는 검토 범위와 유효한 실행 증거를 전달한다. [Reviewer 역할](agent-roles/reviewer.md)과 Code Review를 적용하고, Main이 발견 사항과 실제 근거를 대조한다.
 
+## 호출 횟수
+
+개발 Task당 독립 리뷰는 기본 최대 2회다. 최초 리뷰 1회와, 그 지적을 수정한 경우의 재리뷰 1회이며 수정이 없으면 재리뷰하지 않는다. Native와 교차 Codex·Claude 호출을 합산하고 Main 자체 리뷰와 필수 검증은 세지 않는다.
+
+- 횟수는 실제 독립 결과를 확보한 호출만 센다. 공급자 실패 후 다른 공급자로 대체해 결과를 얻으면 같은 회차이며, 아래 근거 부족으로 인정하지 않은 결과와 Main 자체 리뷰로의 대체는 세지 않는다.
+- 재리뷰는 수정한 변경과 그 영향 범위를 대상으로 한다.
+- 재개 시 PR·사이클 상태·세션에서 기존 실행과 결과를 확인한다. 결과를 확보하지 못하면 같은 회차를 반복 호출하지 않고 아래 대체 규칙(Main 자체 리뷰 포함)을 따르며, 필요하면 사용자 결정을 받는다.
+- 2회를 채운 뒤에는 추가 독립 리뷰 없이 경미한 사항을 후속 개선으로 분리한다. 머지 차단 결함은 Main이 수정하고 필수 검증으로 확인하며, 해소하지 못하면 보고하고 중단한다.
+- 사용자가 요청한 추가 리뷰는 제한과 별개로 수행한다. 횟수 제한은 필수 검증·머지 조건을 완화하지 않으며, 공급자 실패 시 대체 규칙은 그대로 적용한다.
+
 ## 공급자 선택과 대체
 
 Reviewer를 호출할 때마다 공급자 선택 직전에 `node <설치본 루트>/tools/agents/read-agent-config.mjs`로 최신 [사용자 설정](user-config.md)을 읽는다. 같은 세션에서도 이전 호출의 설정을 재사용하지 않는다. 파일이나 `agents.reviewer`가 없으면 `native`다. 명시한 일회성 요청이 설정보다 우선한다. 설정 오류는 공급자 실행 실패와 구분하고, 명시된 공급자가 있으면 관련 없는 잘못된 설정의 모델·추론 값 없이 진행할 수 있다.
@@ -30,4 +40,4 @@ Windows 교차 Codex의 자동 선택은 Codex CLI의 `prefer_mxc` 기능에 맡
 
 Reviewer는 프롬프트의 경로로 역할 문서, Code Review Skill, 필요한 Engineering Knowledge·관례와 대상 코드를 직접 읽는다. 런처는 읽기를 사전에 검사하거나 사후에 증명하지 않는다. 모델의 자기 보고와 구조화 출력은 읽기 보증이 아니므로 Main이 결과의 구체적 근거(파일·위치·재현 가능한 지적)와 Reviewer가 밝힌 읽지 못한 자료로 검토 범위를 판단한다. 근거가 부족하거나 읽기가 막혀 전달한 diff만 본 결과는 정상 독립 리뷰로 인정하지 않고 위 대체 규칙을 따르며, 읽기 접근이 안 되는 환경의 제약은 그대로 보고한다. 교차 호출은 설치본에서 시작하고 Codex의 프로젝트 문서 로딩(`project_doc_max_bytes=0`)을 끄며 Git 메타데이터가 없어도 동작하도록 Codex에 `--skip-git-repo-check`를 전달한다. 교차 Claude는 실행 모드·관리 설정·MCP를 같은 세션에서 확인한 뒤 자료를 전달하고, 읽기 도구로 공통 역할을 적용한다. Bash·Skill 실행 대신 필요한 Git diff는 Main이 제공한다. 교차 Codex는 어떤 샌드박스를 선택하든 활성 MCP를 비활성화한 뒤 재조회하고 읽기 전용 샌드박스와 승인 차단(`approval_policy=never`)으로 실행한다. 세션의 제한을 확인할 수 없으면 해당 경로는 실패로 처리한다. [Claude CLI 권한](https://code.claude.com/docs/en/cli-reference) · [Codex 네이티브 권한](https://learn.chatgpt.com/docs/agent-configuration/subagents)
 
-종료 후 표준 출력의 결과 JSON 한 개와 종료 코드를 읽는다. 성공 결과에는 공급자·실행 경로·범위 SHA·확인된 모델 또는 `null`·리뷰가 들어 있다. Codex 결과의 `sandbox`는 요청 방식이며 `auto`는 Windows에서 MXC 우선 선택을 요청했고 실제 백엔드는 미확인이라는 뜻이다. `effortRequested`는 CLI에 전달한 값이며 `effortApplied: null`은 실제 적용 미확인이다. 실패에는 민감한 원문을 제외한 단계와 사유가 들어 있다. Main은 실제 리뷰의 근거와 판별력을 확인하고 대체 여부와 검토 버전을 PR에 남긴다.
+종료 후 표준 출력의 결과 JSON 한 개와 종료 코드를 읽는다. 성공 결과에는 공급자·실행 경로·범위 SHA·확인된 모델 또는 `null`·리뷰가 들어 있다. Codex 결과의 `sandbox`는 요청 방식이며 `auto`는 Windows에서 MXC 우선 선택을 요청했고 실제 백엔드는 미확인이라는 뜻이다. `effortRequested`는 CLI에 전달한 값이며 `effortApplied: null`은 실제 적용 미확인이다. 실패에는 민감한 원문을 제외한 단계와 사유가 들어 있다. Main은 실제 리뷰의 근거와 판별력을 확인하고 대체 여부, 검토 버전과 독립 리뷰 회차를 PR에 남긴다.
