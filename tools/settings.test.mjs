@@ -63,6 +63,15 @@ test('unavailable CLI falls back without an unhandled process error', async t =>
   await assert.rejects(listModels(fixture(t)), /unavailable/);
 });
 
+test('editing and resetting preserve unrelated integers beyond Number precision', async t => {
+  const path = fixture(t, 'account: 9007199254740993\n');
+  for (const reviewer of [{ provider: 'codex' }, null]) {
+    const { version } = await loadSettings(path);
+    await saveSettings(path, { version, reviewer });
+    assert.match(readFileSync(path, 'utf8'), /^account: 9007199254740993$/m);
+  }
+});
+
 test('another Settings writer holds the lock, stale window cannot overwrite a newer save', async t => {
   const path = fixture(t, '{}');
   const { version } = await loadSettings(path);

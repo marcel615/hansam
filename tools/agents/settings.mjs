@@ -23,7 +23,7 @@ function unchanged(path, version) {
   return current;
 }
 
-const parse = source => yaml.parseDocument(source, { stringKeys: true, uniqueKeys: true });
+const parse = source => yaml.parseDocument(source, { stringKeys: true, uniqueKeys: true, intAsBigInt: true });
 const key = ['agents', 'reviewer'];
 
 export async function loadSettings(path) {
