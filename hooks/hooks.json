@@ -1,7 +1,0 @@
-{
-  "hooks": {
-    "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/tools/cycle/claude-session-context.mjs"] }] }
-    ]
-  }
-}

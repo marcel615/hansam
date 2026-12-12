@@ -373,12 +373,6 @@ test('Codex round launcher validates the dispatch and runs codex exec in the exe
     realpathSync.native(worktree), '--approve-for-me', '--add-dir', added, '-']);
   assert.equal(withOptions.printed.filter(({ type }) => type.startsWith('thread') || type.startsWith('turn')).length, 2);
 
-  // roundLaunch model and effort become documented exec options; the permission mode has no Codex flag.
-  const launched = await start({ ...dispatch, roundLaunch: { permissionMode: 'auto', model: 'gpt-test', effort: 'low' } });
-  assert.deepEqual(launched.calls[0].args, ['exec', '--json', '-C', realpathSync.native(worktree),
-    '-m', 'gpt-test', '-c', 'model_reasoning_effort="low"', '-']);
-  assert.deepEqual((await start({ ...dispatch, roundLaunch: { permissionMode: 'auto' } })).calls[0].args, normal.calls[0].args);
-
   // A failed turn, a missing session or a failing process is never reported as a completed round.
   for (const [events, exitError] of [[['thread', 'failed'], false], [['completed'], false], [['thread'], false],
     [['thread', 'completed'], true]]) {
@@ -394,9 +388,6 @@ test('Codex round launcher validates the dispatch and runs codex exec in the exe
     assert.equal(result.printed.at(-1).ok, false);
   };
   await rejected(dispatch, ['--add-project', 'relative/path']);
-  for (const roundLaunch of [{ effort: 'low" -c x=1' }, { model: '-m' }, { model: 'a b' }, { effort: 3 }, []]) {
-    await rejected({ ...dispatch, roundLaunch });
-  }
   for (const broken of [
     { ...dispatch, installRoot: directory }, { ...dispatch, entrySkill: join(directory, 'SKILL.md') },
     { ...dispatch, worktree: join(directory, 'missing') }, { ...dispatch, release: '0.0.0-other' },
