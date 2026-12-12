@@ -2,7 +2,10 @@
 
 ## 작업 대상
 
-현재 작업 디렉터리의 실제 경로·Git 루트·작업 트리와 해당 디렉터리까지의 `AGENTS.override.md` 또는 `AGENTS.md`를 확인한다. 사용자가 다른 경로를 명시하면 그 Git 저장소를 확인하고, 현재 프로젝트와 다르면 쓰기 전에 의도를 확인한다. 연결 worktree는 같은 Git 공통 디렉터리를 쓰는지 확인한다. Git 저장소가 아니거나 대상이 모호하면 해당 작업을 보류한다. 플러그인 설치나 프로젝트 신뢰만으로 외부 쓰기를 허용하지 않는다.
+- 코드·파일 변경과 개발은 현재 작업 디렉터리의 실제 경로·Git 루트·작업 트리와 해당 디렉터리까지의 `AGENTS.override.md` 또는 `AGENTS.md`를 확인한다. 사용자가 다른 경로를 명시하면 그 Git 저장소를 확인하고, 현재 프로젝트와 다르면 쓰기 전에 의도를 확인한다. 연결 worktree는 같은 Git 공통 디렉터리를 쓰는지 확인한다. Git 저장소가 아니거나 대상이 모호하면 해당 작업을 보류한다.
+- Project Records의 기획 기록·후보 등록은 로컬 worktree가 없는 호스트에서도 수행할 수 있다. 사용자 지정이나 확인 가능한 근거로 대상 원격 저장소를 유일하게 특정한 뒤, 확인한 기본 브랜치의 같은 최신 SHA에서 루트 `hansam.yaml`과 관련 프로젝트 지침을 읽는다. 실제 Jira·Confluence 연결과 설정의 사이트·프로젝트·공간·상위 페이지 및 요청한 기록·등록 권한을 대조한다. 대상·설정·연결·권한을 확인할 수 없으면 해당 쓰기를 보류한다.
+
+플러그인 설치나 프로젝트 신뢰만으로 외부 쓰기를 허용하지 않는다.
 
 ### 경로의 역할
 
@@ -21,7 +24,9 @@
 
 프로젝트의 코드·지침·테스트·빌드·CI를 기준으로 삼는다. 게시할 때는 실제 fetch·push 원격, 공개 범위, 원격 기본·작업 기준 브랜치와 보호 규칙을 확인한다. 프로젝트의 선택적 [hansam.yaml](../templates/hansam.example.yaml)은 `development.base_branch`(기본은 확인한 원격 기본값), `branch_prefix`(기본 `hansam/`), `protected_branches`, `specs.requirements` 및 `specs.contracts`를 지정할 수 있다.
 
-공식 요구사항·계약은 원격 기본 브랜치의 같은 최신 SHA에서 확인해 경로·SHA·링크를 기록한다. 사용자 지정이나 저장소가 지정한 유일한 공식 원본도 확인한다. 기준 브랜치와 원본이 다르면 영향을 해결한다. 루트 밖·중첩 저장소·템플릿·미병합 사본으로 공식 원본을 대체하지 않는다. Jira는 작업 범위·승인·상태, GitHub는 코드·PR·검증, Confluence는 제품 기획과 프로젝트 기록의 근거다.
+현재 공식 요구사항·계약은 원격 기본 브랜치의 같은 최신 SHA에 있는 `specs/`를 확인해 경로·SHA·링크를 기록한다. 사용자 지정이나 저장소가 지정한 유일한 공식 원본도 확인한다. 기준 브랜치와 원본이 다르면 영향을 해결한다. 루트 밖·중첩 저장소·템플릿·미병합 사본으로 공식 원본을 대체하지 않는다.
+
+Confluence는 새로 구현·변경할 요구사항과 후보별 기획, Jira는 작업 범위·참조·승인·상태, PR은 설계 결정·구현·검증·리뷰의 근거다. 공식 계약 변경은 [Task Development](../.agents/skills/lifecycle/task-development/SKILL.md#구현)의 승인·갱신 기준을 따른다.
 
 ### 작업 브랜치와 worktree
 
@@ -31,7 +36,7 @@
 
 ### YAML 설정 읽기
 
-Node.js 22.12 이상이 필요하며 추가 설치는 없다. `node <설치본 루트>/tools/cycle/read-yaml.mjs <YAML 파일>`은 중복 키와 잘못된 최상위 매핑을 거절한다. 이번 작업에 필요한 설정만 조회한다.
+로컬 YAML 읽기 도구에는 Node.js 22.12 이상이 필요하며 추가 설치는 없다. `node <설치본 루트>/tools/cycle/read-yaml.mjs <YAML 파일>`은 중복 키와 잘못된 최상위 매핑을 거절한다. 원격 기록 작업에서도 중복 키와 잘못된 최상위 매핑은 설정 오류로 다룬다. 이번 작업에 필요한 설정만 조회한다.
 
 ## 외부 도구
 
@@ -44,4 +49,4 @@ Node.js 22.12 이상이 필요하며 추가 설치는 없다. `node <설치본 �
 
 ### 실행 환경별 연결
 
-Node.js 22.12 이상, Git과 GitHub CLI는 별도로 준비한다. GitHub는 `gh auth login`으로 인증한 `gh` CLI를 사용한다. Jira·Confluence는 사용자 범위의 Atlassian 공식 원격 MCP에 연결한다. Codex에서는 앱·MCP 연결에서 인증하고, Claude Code에서는 `claude mcp add --transport http --scope user atlassian https://mcp.atlassian.com/v2/mcp` 후 `/mcp`에서 OAuth를 완료한다.
+로컬 개발 환경에는 Node.js 22.12 이상과 Git을 준비한다. GitHub CLI를 쓰는 환경에서는 `gh auth login`으로 인증한다. 로컬 worktree가 없는 기록 작업은 호스트에 연결된 저장소 읽기 도구와 Jira·Confluence 연결을 사용한다. Jira·Confluence는 사용자 범위의 Atlassian 공식 원격 MCP에 연결한다. Codex에서는 앱·MCP 연결에서 인증하고, Claude Code에서는 `claude mcp add --transport http --scope user atlassian https://mcp.atlassian.com/v2/mcp` 후 `/mcp`에서 OAuth를 완료한다.
