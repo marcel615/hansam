@@ -10,7 +10,9 @@ disable-model-invocation: true
 
 ## 착수와 재개
 
-- [프로젝트 연결](../../../../docs/project-connection.md)과 [Jira 운영](../../../../docs/providers/jira.md)으로 구현 Task·승인·수용 조건·Ready·선행 작업·작업 소유권을 확인한다. 관련 [제품 기획](../../../../docs/providers/confluence.md#후보와-연결-기획)과 공식 계약을 재사용한다. 요구사항·수용 조건을 구체화하거나 구조·인터페이스를 설계할 때는 그 작업 전에 [Design](../../engineering/design/SKILL.md)을 직접 읽고 적용한다. 최신 기준 SHA에서 설정된 `branch_prefix`와 Jira 키를 포함하는 작업 브랜치를 만든다. 원격 기본·작업 기준 브랜치, `protected_branches`와 저장소 보호 규칙의 대상에는 직접 변경을 커밋하지 않는다.
+- [프로젝트 연결](../../../../docs/project-connection.md)과 [Jira 운영](../../../../docs/providers/jira.md)으로 구현 Task·승인·Ready·선행 작업·작업 소유권을 확인한다.
+- 확정한 Task의 본문, [해당 후보 모두의 상세 기획과 필요한 공통 개발·기획 기준](../../../../docs/providers/confluence.md#후보와-연결-기획), 관련 기존 [공식 요구사항·계약](../../../../docs/project-connection.md#작업-기준)을 읽는다. 이미 확인한 자료를 재사용한다. [Design](../../engineering/design/SKILL.md)을 직접 읽고 요구사항·수용 조건을 구체화한다.
+- 최신 기준 SHA에서 설정된 `branch_prefix`와 Jira 키를 포함하는 작업 브랜치를 만든다. 원격 기본·작업 기준 브랜치, `protected_branches`와 저장소 보호 규칙의 대상에는 직접 변경을 커밋하지 않는다.
 - 중단 후에는 기존 세션, Jira·Git·PR과 해당되는 [사이클 상태](../development-cycle/references/cycle-state.md)를 대조하고, 확인한 단계와 남은 작업에 [공통 재독 규칙](../../hansam/SKILL.md#진입과-경로)을 적용한다. 실제 소유와 외부 결과가 불명확하면 해당 쓰기만 보류하고 확인된 범위부터 이어간다.
 
 ## 구현

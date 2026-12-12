@@ -17,7 +17,7 @@
 
 잠금 토큰은 확인된 소유 세션에서만 사용하고 출력·인계에 남기지 않는다. `start`·`resume`·`claim`은 성공하면 `{ lock, state }`를, `recover`는 `{ lock }`을 반환하며 토큰은 응답 최상위가 아니라 `lock.token`이다. `dispatch`·`save`·`release`는 이 토큰을 인자로 받고 각각 인계 정보, `{ state }`, `{ released: true }`를 반환한다. `status`는 토큰을 반환하지 않는다. 외부 변경 전 `pendingOperation`에 동작과 대상·기대 상태를 저장한다. 이후 실제 Jira·PR·Git 결과를 확인해 상태를 갱신한다. 불명확한 푸시·등록·전환·머지·삭제는 실제 결과를 조회하기 전 반복하지 않는다.
 
-성공 시 현재 후보·Task·PR의 실제 결과와 `pendingOperation: null`, `completed`의 정확한 1 증가, `stage: round-boundary`(다음 회차 있음) 또는 `complete`(전체 완료)를 한 번에 저장한다. 후보 소진 시 횟수를 유지하고 종료 근거와 `complete`를 저장한다. 대기 시 현재 대상, 단계, 이유와 다음 작업을 저장한다. 상태 저장과 잠금 해제 및 실제 실행 종료를 각각 확인한다. 수락한 회차의 `resume`과 `save`도 인계한 실행 worktree에서만 받는다.
+성공 시 현재 후보·Task·PR의 실제 결과와 `pendingOperation: null`, `completed`의 정확한 1 증가, `stage: round-boundary`(다음 회차 있음) 또는 `complete`(전체 완료)를 한 번에 저장한다. Jira에 적격 Task가 없음을 확인하면 횟수를 유지하고 종료 근거와 `complete`를 저장한다. 대기 시 현재 대상, 단계, 이유와 다음 작업을 저장한다. 상태 저장과 잠금 해제 및 실제 실행 종료를 각각 확인한다. 수락한 회차의 `resume`과 `save`도 인계한 실행 worktree에서만 받는다.
 
 ## 전환과 복구
 

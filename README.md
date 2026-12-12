@@ -6,7 +6,7 @@ Hansam은 Codex와 Claude Code에서 요구사항 분석, 설계, 구현, 검증
 | --- | --- |
 | Design · Implementation · Debugging | 요구와 구조를 정하거나, 구현·리팩터링·초기 구축을 하거나, 실패 원인을 찾을 때 |
 | Verification · Code Review · Quality Engineering | 실제 결과 판정, 변경 검토, 지속적인 제약·검사 구축 |
-| Project Records · Task Development · Development Cycle | 요청받은 기록, 승인된 Task 수행, 위임된 기존 작업의 선정·개발·재개 |
+| Project Records · Task Development · Development Cycle | 요청받은 기록·후보 등록, 승인된 Task 수행, 위임된 기존 작업의 선정·개발·재개 |
 
 ## 설치
 
@@ -28,7 +28,8 @@ codex plugin add hansam@hansam
 
 - Claude Code: `/hansam:hansam 결제 실패를 재현하고 수정한 뒤 테스트해 줘.`
 - Codex: `$hansam:hansam EX-21을 구현·검증하고 PR을 열어 줘. 머지는 내가 할게.`
-- 기록·사이클: `/hansam:hansam 이 기획 논의의 확정 사항을 Confluence 기록에 반영해 줘.`, `/hansam:hansam 사이클 2회 시작.`
+- 기록·등록: `/hansam:hansam 이 논의를 작업 후보와 후보별 상세 기획에 반영해 줘.`, `/hansam:hansam 후보 7번과 9번을 Jira Task 하나로 등록해 줘.` [로컬 worktree 없이 기록할 때의 대상 확인](docs/project-connection.md#작업-대상)
+- 사이클: `/hansam:hansam 사이클 2회 시작.`
 - 설정: `/hansam:hansam 내 Reviewer를 Codex로 설정해 줘.` [사용자 설정](docs/user-config.md)은 `~/.hansam/config.yaml`입니다.
 - Windows에서는 [Hansam Settings](docs/user-config.md#hansam-settings)를 한 번 설치하면 바탕화면에서 Reviewer 공급자·모델·추론 강도를 변경할 수 있습니다.
 

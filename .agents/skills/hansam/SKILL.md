@@ -12,7 +12,7 @@ disable-model-invocation: true
 
 - 사용자가 Hansam을 명시해 요청한 작업(`/hansam:hansam …`, `$hansam:hansam …` 등)과 이 Skill을 읽도록 전달받은 독립 회차·교차 Reviewer에만 적용한다. 명시가 없는 일반 요청에는 적용하거나 개입하지 않는다. 같은 작업의 후속 요청에는 계속 적용한다.
 - 컨텍스트 압축 또는 세션 재개 뒤에는 작업을 계속하기 전에 원래 요청·대상·승인 범위와 현재 단계·남은 작업을 확인한다. 이 Skill과 아래 적용 기준에 따라 현재 단계에서 수행할 작업의 Skill을 다시 직접 읽고, 다음 작업으로 넘어갈 때는 그 작업에 해당하는 Skill을 착수 전에 읽는다. 자동 복원된 공통 규칙이나 요약문은 개별 작업 Skill의 재독을 대신하지 않는다. 근거가 불명확하면 외부 쓰기와 회차 진행을 보류한다.
-- 설치본 루트는 이 파일에서 `../../../`다. 문서·Skill·도구를 읽고 실행하는 데만 쓰며 상태·설정·산출물을 쓰지 않는다. 대상 프로젝트는 현재 작업 디렉터리의 Git 저장소·worktree다. 사용자 설정은 `~/.hansam/config.yaml`이다. 이 문서의 상대 경로는 설치본 루트 기준이며 도구는 `node <설치본 루트>/…`로 실행한다.
+- 설치본 루트는 이 파일에서 `../../../`다. 문서·Skill·도구를 읽고 실행하는 데만 쓰며 상태·설정·산출물을 쓰지 않는다. 개발 대상은 현재 작업 디렉터리의 Git 저장소·worktree다. 로컬 worktree 없는 Project Records 작업은 [프로젝트 연결](../../../docs/project-connection.md#작업-대상)을 따른다. 사용자 설정은 `~/.hansam/config.yaml`이다. 이 문서의 상대 경로는 설치본 루트 기준이며 도구는 `node <설치본 루트>/…`로 실행한다.
 - 독립 회차와 교차 Reviewer처럼 새 세션에 작업을 넘길 때는 원래 요청과 승인 범위에 더해 이 Skill의 절대 경로를 전달한다.
 
 ## 작업별 Skill
@@ -30,7 +30,7 @@ disable-model-invocation: true
 | 변경·설계 리뷰 | [Code Review](../engineering/code-review/SKILL.md) |
 | 지속적인 제약·검사·CI 구축 | [Quality Engineering](../engineering/quality-engineering/SKILL.md) |
 | 승인된 Task의 구현부터 PR까지 | [Task Development](../lifecycle/task-development/SKILL.md) |
-| 기획·결정·후보·개선 기록 반영 | [Project Records](../lifecycle/project-records/SKILL.md) |
+| 기획·결정·후보·개선 기록 반영 또는 지정 후보 Jira 등록 | [Project Records](../lifecycle/project-records/SKILL.md) |
 | 개발 사이클 시작·재개 | [Development Cycle](../lifecycle/development-cycle/SKILL.md) |
 
 ## 설정
