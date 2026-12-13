@@ -28,16 +28,18 @@ function claudeTokens(usage, fields) {
 export function claudeUsage(result) {
   const turn = result?.usage;
   const models = result?.modelUsage;
-  const byModel = Object.entries(models ?? {}).filter(([model, usage]) =>
-    /^[a-zA-Z0-9_.:/-]{1,150}$/.test(model) && usage && typeof usage === 'object')
+  const entries = models && typeof models === 'object' && !Array.isArray(models) ? Object.entries(models) : null;
+  const byModel = (entries ?? []).filter(([model, usage]) => model.length > 0 && model.length <= 150
+    && !/\p{C}/u.test(model) && usage && typeof usage === 'object' && !Array.isArray(usage))
     .map(([model, usage]) => ({ model, ...claudeTokens(usage,
       ['inputTokens', 'cacheReadInputTokens', 'cacheCreationInputTokens', 'outputTokens', 'thinkingTokens']) }));
-  if (!turn && !byModel.length) return null;
+  if (!turn && !entries) return null;
   return {
     scope: 'claude-final-result',
     mainLoopTurn: turn ? claudeTokens(turn,
       ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'output_tokens', 'thinking_tokens']) : null,
     cumulativeByModel: byModel.length ? byModel : null,
+    excludedModelEntries: entries ? entries.length - byModel.length : null,
     modelResponses: null,
   };
 }
