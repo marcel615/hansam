@@ -1,0 +1,6 @@
+# Unity 개발 관례
+
+- 개발 착수 전에 설치된 Unity 공식 플러그인의 작업에 해당하는 Skill을 직접 읽고 적용한다. 사용 중인 Editor와 패키지 버전에 맞는 공식 매뉴얼·API·패키지 문서를 참고한다. [Unity 공식 플러그인](https://github.com/Unity-Technologies/unity-agent-plugin) · [Unity 매뉴얼](https://docs.unity3d.com/Manual/UnityManual.html)
+- 프로젝트 열기·빌드·테스트에는 Unity CLI를, 실행 중인 Editor에서의 편집·검증에는 Unity Pipeline을 지원 범위에서 적극 활용한다. Editor 연동이 필요한 작업은 대상 프로젝트의 Editor가 닫혀 있으면 열고 가능한 한 실행 상태를 유지한다. Editor 연동이 필요 없는 문서 수정이나 조사에는 실행을 요구하지 않는다. [Unity CLI의 Editor·프로젝트 명령](https://docs.unity.com/en-us/unity-cli/reference/editor-project-commands) · [Unity Pipeline](https://docs.unity.com/en-us/unity-cli/unity-pipeline/unity-pipeline-package)
+- 기존 게임 시스템과 에셋 구조를 재사용하고 씬·프리팹·에셋의 참조와 연결된 `.meta` 파일을 보존한다.
+- 게임플레이를 변경하면 가능할 때 실제 Play Mode에서 관련 씬과 플레이 경로를 실행하고 변경된 동작을 확인한다. 실행하지 못하면 검증 범위와 이유를 남긴다.
