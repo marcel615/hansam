@@ -2,7 +2,7 @@
 
 두 CLI 런처 모두 계측이 필요할 때만 `--usage`를 사용한다. 성공 종료 요약은 실제 CLI 이벤트의 집계 범위와 확인된 토큰 수치를 포함한다. Codex 완료 턴과 Claude 최종 결과의 메인 루프·모델별 누적 수치는 서로 다른 범위이며 합산하지 않는다. `null`은 미제공 또는 확인 불가다. 명령·원문·미제공 모델 응답 수는 계측 필드에서 복원하지 않는다.
 
-`dispatch`의 `worktree`에서 새 세션을 열고 프롬프트가 전달하는 `entrySkill`과 `workflow`를 읽어 Hansam 지침을 적용한다. `installRoot`는 읽기 전용 설치본이며 `project`는 상태를 소유하는 기본 worktree다. 실행 worktree가 `project`와 다르면 상태·잠금을 쓰도록 승인된 `project` 접근을 함께 전달한다. 원본 요청·권한과 연결이 실제 회차 환경에도 적용되는지 확인한다. 실행 경로와 번호·실제 세션 ID를 보고하고 종료 후 항상 [상태 CLI](cycle-state.md)로 완료를 판단한다.
+`dispatch`·`dispatch-and-release`가 반환한 `worktree`에서 새 세션을 열고 프롬프트가 전달하는 `entrySkill`과 `workflow`를 읽어 Hansam 지침을 적용한다. `installRoot`는 읽기 전용 설치본이며 `project`는 상태를 소유하는 기본 worktree다. 실행 worktree가 `project`와 다르면 상태·잠금을 쓰도록 승인된 `project` 접근을 함께 전달한다. 원본 요청·권한과 연결이 실제 회차 환경에도 적용되는지 확인한다. 실행 경로와 번호·실제 세션 ID를 보고하고 종료 후 항상 [상태 CLI](cycle-state.md)로 완료를 판단한다.
 
 ## Codex
 

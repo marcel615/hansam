@@ -30,7 +30,7 @@ function fixture(directory) {
   const command = (file, args, options) => {
     calls.push([file, ...args]);
     if (file === process.execPath) {
-      if (args[2] === 'status') return ok({ directory, state: cycle, lock: { runId: cycle.runId } });
+      if (args[2] === 'status') return ok({ directory, state: cycle, lock: settings.released ? null : { runId: cycle.runId } });
       assert.equal(args[2], 'save');
       if (settings.denyState) return { status: 1, stdout: '' };
       Object.assign(cycle, JSON.parse(options.input));
@@ -201,6 +201,16 @@ test('an active or interrupted runner cannot be bypassed by another call with th
   await assert.rejects(f.apply(), /active or needs recovery/);
   assert.equal(f.changes.length, 0);
   assert.equal(f.cycle.pendingOperation, null);
+});
+
+test('a handoff that released the managing lock stops a late PR write before any change', async () => {
+  const f = fixture();
+  f.settings.released = true;
+  await assert.rejects(f.apply(), /active cycle does not match/);
+  await assert.rejects(f.flow('reconcile'), /active cycle does not match/);
+  assert.equal(f.changes.length, 0);
+  assert.equal(f.cycle.pendingOperation, null);
+  assert.equal(f.calls.some((call) => call[0] === process.execPath && call[3] === 'save'), false);
 });
 
 test('guarded path publishes once, waits and only cleans up after an externally confirmed merge', async () => {
