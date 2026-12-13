@@ -25,11 +25,12 @@ try {
     allowPositionals: true,
     options: {
       'add-project': { type: 'boolean' },
+      usage: { type: 'boolean' },
       executable: { type: 'string' },
     },
   });
   if (positionals.length !== 1) {
-    throw new CliFailure('input', 'Usage: node start-claude-round.mjs <dispatch.json|-> [--add-project] [--executable <path>]');
+    throw new CliFailure('input', 'Usage: node start-claude-round.mjs <dispatch.json|-> [--add-project] [--usage] [--executable <path>]');
   }
   const { dispatch, round, installRoot, worktree, project } = readDispatch(positionals[0]);
 
@@ -46,6 +47,7 @@ try {
   const result = await runClaudeSession(executable, args, {
     cwd: worktree, env: { ...process.env, BASH_DEFAULT_TIMEOUT_MS: '900000' },
     sessionId, permissionMode: dispatch.roundLaunch?.permissionMode, model: dispatch.roundLaunch?.model, prompt,
+    includeUsage: values.usage,
     onStart(event) {
       liveSessionId = event.session_id;
       print({ type: 'hansam.round.started', ...identity, sessionId: liveSessionId, model: event.model ?? null,

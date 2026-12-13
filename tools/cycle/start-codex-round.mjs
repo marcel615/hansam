@@ -3,6 +3,7 @@ import { isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CliFailure, resolveCli, runJsonLines } from '../cli-process.mjs';
+import { codexUsage } from '../cli-usage.mjs';
 import { print as printJson, readDispatch } from './dispatch.mjs';
 
 // Starts one independent Codex round with `codex exec` in the dispatch worktree and reports the real thread ID.
@@ -19,12 +20,13 @@ export async function startCodexRound(argv, { run = runJsonLines, print = printJ
         'auto-review': { type: 'boolean' },
         mxc: { type: 'boolean' },
         'raw-events': { type: 'boolean' },
+        usage: { type: 'boolean' },
         executable: { type: 'string' },
       },
     });
     if (positionals.length !== 1) {
       throw new CliFailure('input', 'Usage: node start-codex-round.mjs <dispatch.json|-> [--add-project <absolute path>] '
-        + '[--auto-review] [--mxc] [--raw-events] [--executable <path>]');
+        + '[--auto-review] [--mxc] [--raw-events] [--usage] [--executable <path>]');
     }
     const { dispatch, round, worktree } = readDispatch(positionals[0]);
     if (values['add-project'] !== undefined && !isAbsolute(values['add-project'])) {
@@ -41,6 +43,7 @@ export async function startCodexRound(argv, { run = runJsonLines, print = printJ
     identity = { execution: 'codex-cli', runId: dispatch.runId, round: round.number, dispatchId: round.id };
 
     let turn = null;
+    let usage = null;
     await run(executable, args, {
       cwd: worktree, env: process.env, input: dispatch.prompt,
       onEvent(event, { ready }) {
@@ -51,11 +54,13 @@ export async function startCodexRound(argv, { run = runJsonLines, print = printJ
           print({ type: 'hansam.round.started', ...identity, sessionId });
         } else if (event.type === 'turn.completed' || event.type === 'turn.failed') {
           turn = event.type;
+          usage = values.usage && turn === 'turn.completed' ? codexUsage(event.usage) : null;
         }
       },
     });
     const ok = sessionId !== null && turn === 'turn.completed';
-    print({ type: 'hansam.round.exited', ...identity, sessionId, ok, turn });
+    print({ type: 'hansam.round.exited', ...identity, sessionId, ok, turn,
+      ...(values.usage ? { usage: ok ? usage : null } : {}) });
     return ok ? 0 : 1;
   } catch (error) {
     print({ type: 'hansam.round.exited', ...identity, sessionId, ok: false,

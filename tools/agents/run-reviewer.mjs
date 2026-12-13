@@ -5,6 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CliFailure, resolveCli, runJsonLines } from '../cli-process.mjs';
 import { runClaudeSession } from '../claude-session.mjs';
+import { codexUsage } from '../cli-usage.mjs';
 import { isMapping, reviewerConfig } from './read-agent-config.mjs';
 
 const installRoot = realpathSync.native(fileURLToPath(new URL('../../', import.meta.url)));
@@ -46,7 +47,7 @@ function disabledServer(server) {
 }
 
 export async function reviewWithCodex(executable, config, prompt, windowsMxc, {
-  listServers = codexServers, run = runJsonLines, platform = process.platform,
+  listServers = codexServers, run = runJsonLines, platform = process.platform, includeUsage = false,
 } = {}) {
   const preferMxc = platform === 'win32' && windowsMxc === undefined;
   const options = [
@@ -71,6 +72,7 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc, {
   let completed = false;
   let failed = false;
   let body;
+  let usage;
   // The installation may be a plain directory without Git metadata; the sandbox stays read-only.
   await run(executable, [...options, 'exec', '--ignore-user-config', '--ephemeral', '--strict-config',
     '--skip-git-repo-check', '--sandbox', 'read-only', '--json', ...modelArgs, '-'], {
@@ -83,6 +85,7 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc, {
         body = event.item.text;
       } else if (event.type === 'turn.completed') {
         completed = true;
+        if (includeUsage) usage = codexUsage(event.usage);
       } else if (event.type === 'turn.failed' || event.type === 'error') {
         failed = true;
       }
@@ -93,10 +96,11 @@ export async function reviewWithCodex(executable, config, prompt, windowsMxc, {
     throw new CliFailure('result', 'Codex exited without a completed review.');
   }
   return { model: model ?? null, review: body, sandbox: windowsMxc === true ? 'mxc' : preferMxc ? 'auto' : 'default',
+    ...(includeUsage ? { usage } : {}),
     effortRequested: config.effort ?? null, effortApplied: null };
 }
 
-export async function reviewWithClaude(executable, config, project, prompt, run = runClaudeSession) {
+export async function reviewWithClaude(executable, config, project, prompt, run = runClaudeSession, includeUsage = false) {
   const args = [
     '--restricted', '--no-chrome', '--setting-sources=', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
     '--tools', 'Read,Grep,Glob', '--disallowedTools', 'mcp__*',
@@ -108,9 +112,10 @@ export async function reviewWithClaude(executable, config, project, prompt, run 
   if (project !== installRoot) args.push('--add-dir', project);
   const result = await run(executable, args, {
     cwd: installRoot, sessionId: randomUUID(), permissionMode: 'dontAsk', model: config.model,
-    prompt, isolated: true,
+    prompt, isolated: true, includeUsage,
   });
-  return { model: result.model, review: result.summary, effortRequested: config.effort ?? null, effortApplied: null };
+  return { model: result.model, review: result.summary, ...(includeUsage ? { usage: result.usage ?? null } : {}),
+    effortRequested: config.effort ?? null, effortApplied: null };
 }
 
 async function main() {
@@ -119,7 +124,7 @@ async function main() {
     if (process.argv.length !== 2) throw new CliFailure('input', 'Pass the review request as UTF-8 JSON on standard input.');
     const request = JSON.parse(readFileSync(0, 'utf8').replace(/^\uFEFF/, ''));
     if (!isMapping(request) || Object.keys(request).some((key) =>
-      !['config', 'project', 'baseSha', 'headSha', 'prompt', 'executable', 'windowsMxc'].includes(key))) {
+      !['config', 'project', 'baseSha', 'headSha', 'prompt', 'executable', 'windowsMxc', 'includeUsage'].includes(key))) {
       throw new CliFailure('input', 'Unexpected review request fields.');
     }
     const config = reviewerConfig(request.config);
@@ -127,6 +132,7 @@ async function main() {
     if (config.provider === 'native' || !sha(request.baseSha) || !sha(request.headSha)
         || typeof request.project !== 'string' || !isAbsolute(request.project)
         || typeof request.prompt !== 'string' || !request.prompt.trim()
+        || (request.includeUsage !== undefined && typeof request.includeUsage !== 'boolean')
         || (request.windowsMxc !== undefined && (typeof request.windowsMxc !== 'boolean'
           || config.provider !== 'codex' || process.platform !== 'win32'))) {
       throw new CliFailure('input', 'Provide a cross-CLI config, project root, base/head commit SHA and review prompt.');
@@ -147,8 +153,8 @@ async function main() {
       request.prompt,
     ].join('\n');
     const result = config.provider === 'codex'
-      ? await reviewWithCodex(executable, config, rolePrompt, request.windowsMxc)
-      : await reviewWithClaude(executable, config, project, rolePrompt);
+      ? await reviewWithCodex(executable, config, rolePrompt, request.windowsMxc, { includeUsage: request.includeUsage })
+      : await reviewWithClaude(executable, config, project, rolePrompt, runClaudeSession, request.includeUsage);
     console.log(JSON.stringify({ ok: true, ...identity, ...result }));
   } catch (error) {
     console.log(JSON.stringify({ ok: false, ...identity,
