@@ -32,5 +32,5 @@ disable-model-invocation: true
 ## 머지와 완료
 
 - 머지는 사용자 승인 또는 유효한 [사이클 위임](../development-cycle/SKILL.md#실행-범위), 필수 검증·체크·승인, 해결된 결함·충돌, 브랜치 보호 조건과 확인한 최신 head SHA를 조건으로 하는 실행 경로가 모두 필요하다. 확인 뒤 head가 달라지면 다시 판정한다. GitHub auto-merge는 사용하지 않는다.
-- 실제 머지·기준 브랜치·수용 조건과 공식 계약 반영을 확인한 뒤 마무리 권한에 따라 해당 Jira Task를 완료한다. [연결 후보 상태 표시](../../../../docs/providers/confluence.md#작업-완료-상태-반영)가 해당 프로젝트에서 전환됐는지 확인하고 필요한 기록에 [Project Records](../project-records/SKILL.md)를 적용한다. 외부 변경 준비와 결과가 모호한 경우에도 기존 사이클 기록을 사용한다.
+- 실제 머지·기준 브랜치·수용 조건과 공식 계약 반영을 확인한 뒤 마무리 권한에 따라 해당 Jira Task를 완료하고 실제 상태를 재조회한다. 등록 Task의 상태 원본은 Jira이므로 [연결 후보](../../../../docs/providers/confluence.md#등록-task-상태)의 Confluence 상태는 갱신하지 않는다. 외부 변경 준비와 결과가 모호한 경우에도 기존 사이클 기록을 사용한다.
 - 기준 브랜치 갱신은 안전한 fast-forward만 수행한다. 작업 브랜치 정리는 권한과 실제 반영을 확인한 뒤 한다. 로컬·원격 head가 머지한 PR의 head와 같고 보호 대상·미반영 변경·다른 worktree 사용이 없어야 한다. squash·rebase는 반영된 변경으로 확인하고 원격 삭제는 확인한 head를 조건으로 사용한다. 남은 정리나 범위 밖 후속 발견은 보고한다.
