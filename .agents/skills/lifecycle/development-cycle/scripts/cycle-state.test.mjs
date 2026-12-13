@@ -645,3 +645,52 @@ test('an older or different release cannot hand off and keeps its lock', (t) => 
   installed.setVersion('3.0.0');
   assert.equal(viaInstall(installed, primary, ['dispatch-and-release', lock.token], request).status, 0);
 });
+
+test('a PR marker that cannot be removed makes the handoff non-successful and keeps earlier errors', async (t) => {
+  const eperm = "const e = new Error('EPERM'); e.code = 'EPERM'; throw e;";
+  const markerFails = (directory, name) => failOn(directory, name, 'pr-flow.active', { method: 'unlinkSync', body: eperm });
+
+  // Stored and released, then only the marker cleanup fails: no runnable output, state reflects reality.
+  const first = fixture(t);
+  const { lock } = ok(first.primary, ['start', 'manager'], cycle('marker-stuck', { requested: 2 }));
+  const result = invoke(first.primary, ['dispatch-and-release', lock.token], request, markerFails(first.directory, 'stuck'));
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /Handoff saved and the lock released, but the PR marker could not be removed \(EPERM\).*PR recovery procedure.*Do not start a worker/);
+  for (const secret of [lock.token, 'roundDispatch', 'prompt']) assert.equal(result.stderr.includes(secret), false);
+  const marker = join(first.stateDir, 'pr-flow.active');
+  assert.equal(existsSync(marker), true);
+  assert.equal(existsSync(first.lockPath), false);
+  const { roundDispatch } = ok(first.primary, ['status']).state;
+  assert.equal(roundDispatch.number, 1);
+  // The PR tool stays blocked by the leftover marker; after the marker is recovered the original handoff is usable.
+  rejected(first.primary, ['dispatch-and-release', lock.token], /missing or belongs to another owner/, request);
+  rmSync(marker);
+  assert.equal(ok(first.primary, ['claim', 'worker', 'marker-stuck', roundDispatch.id]).state.roundDispatch.claimedBy, 'worker');
+
+  // A release failure and a marker failure together report both, without a runnable handoff.
+  const both = fixture(t);
+  const bothOwner = ok(both.primary, ['start', 'manager'], cycle('both-fail')).lock;
+  const releaseFails = failOn(both.directory, 'release-too', 'project-cycle.lock', { method: 'unlinkSync', body: eperm });
+  const combined = invoke(both.primary, ['dispatch-and-release', bothOwner.token], request,
+    [...releaseFails, ...markerFails(both.directory, 'marker-too')]);
+  assert.equal(combined.status, 1);
+  assert.equal(combined.stdout, '');
+  assert.match(combined.stderr, /Handoff saved but the lock release failed \(EPERM\).*Do not start a worker; the PR marker could not be removed \(EPERM\)/);
+  assert.equal(combined.stderr.includes(bothOwner.token), false);
+  assert.equal(existsSync(both.lockPath), true);
+  assert.equal(ok(both.primary, ['status']).state.roundDispatch.number, 1);
+
+  // A failure before anything is stored keeps its own error, and the state and lock stay unchanged.
+  const early = fixture(t);
+  const earlyOwner = ok(early.primary, ['start', 'manager'], cycle('early-fail')).lock;
+  const before = snapshot(early);
+  const saveFails = failOn(early.directory, 'save-too', 'project-cycle.json',
+    { method: 'renameSync', argument: 1, body: "throw new Error('injected state rename failure');" });
+  const stuck = invoke(early.primary, ['dispatch-and-release', earlyOwner.token], request,
+    [...saveFails, ...markerFails(early.directory, 'marker-early')]);
+  assert.equal(stuck.status, 1);
+  assert.match(stuck.stderr, /injected state rename failure; the PR marker could not be removed \(EPERM\)/);
+  assert.deepEqual(readFileSync(early.statePath), before.state);
+  assert.deepEqual(readFileSync(early.lockPath), before.lock);
+});

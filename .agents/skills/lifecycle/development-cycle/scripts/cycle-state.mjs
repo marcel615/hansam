@@ -359,6 +359,8 @@ function dispatchAndRelease(paths, token, request) {
     }
     throw error;
   }
+  let handoff;
+  let failure;
   try {
     try {
       writeFileSync(file, `${process.pid}\n`);
@@ -368,20 +370,28 @@ function dispatchAndRelease(paths, token, request) {
     if (readState(paths)?.pendingOperation != null) {
       fail('A pending operation must be reconciled before handing off; no handoff was issued and the lock is unchanged');
     }
-    const handoff = dispatch(paths, token, request);
+    handoff = dispatch(paths, token, request);
     try {
       release(paths, token);
     } catch (error) {
       fail(`Handoff saved but the lock release failed (${error.code ?? 'rejected'}); inspect status and follow the recovery procedure. Do not start a worker`);
     }
-    return handoff;
-  } finally {
-    try {
-      unlinkSync(marker);
-    } catch {
-      // The marker only blocks PR operations; the PR tool reports a leftover for recovery.
+  } catch (error) {
+    failure = error;
+  }
+  // A handoff is runnable only once the marker is gone; an earlier failure keeps its own message.
+  try {
+    unlinkSync(marker);
+  } catch (error) {
+    const leftover = `the PR marker could not be removed (${error.code ?? 'rejected'})`;
+    if (failure) {
+      failure.message += `; ${leftover}`;
+    } else {
+      failure = new Error(`Handoff saved and the lock released, but ${leftover}; confirm no PR operation is running, then clear the marker by the PR recovery procedure. Do not start a worker`);
     }
   }
+  if (failure) throw failure;
+  return handoff;
 }
 
 function claim(paths, sessionId, runId, dispatchId) {
