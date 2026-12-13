@@ -40,7 +40,7 @@ test('plugin and marketplace manifests describe one distributable plugin', () =>
 });
 
 test('every Skill is explicit-only on both hosts and the entry Skill exists', () => {
-  assert.equal(skills.length, 10);
+  assert.equal(skills.length, 11);
   for (const path of skills) {
     const text = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
     const front = text.match(/^---\n([\s\S]*?)\n---\n/)?.[1];
@@ -53,6 +53,7 @@ test('every Skill is explicit-only on both hosts and the entry Skill exists', ()
     assert.match(policy, /allow_implicit_invocation: false/, `${name} must not be invoked implicitly by Codex`);
   }
   assert.ok(skills.some((path) => path.endsWith(join('hansam', 'SKILL.md'))));
+  assert.ok(skills.some((path) => path.endsWith(join('lightweight-cycle', 'SKILL.md'))));
 });
 
 const slug = (heading) => heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-');
