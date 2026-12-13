@@ -1,6 +1,6 @@
 ---
 name: lightweight-cycle
-description: Jira Task 하나를 선정하거나 재개해 PR을 게시하고, 사용자 머지 확인 후 해당 Task를 완료하는 경량 개발 사이클.
+description: Jira Task 하나를 선정하거나 재개해 PR을 게시하고, 사용자 머지 확인 후 해당 Task를 완료하고 작업 브랜치를 정리하는 경량 개발 사이클.
 disable-model-invocation: true
 ---
 
@@ -30,4 +30,6 @@ Claude Code의 `/hansam:lightweight-cycle` 또는 Codex의 `$hansam:lightweight-
 ## 완료
 
 - 사용자 직접 머지 후 완료 요청을 받은 경우에만 처리한다. 요청의 Jira 키·PR URL이나 현재 기록과 연결 정보에서 PR과 Task를 유일하게 특정한다. GitHub에서 확인한 저장소의 대상 PR이 `MERGED`이고 프로젝트의 기준 브랜치에 머지됐으며 대상 Jira 키에 연결되어 있는지 확인한다. 미머지·닫힘(머지되지 않음)·연결 불일치·조회 실패에는 전환하지 않는다.
-- 해당 Jira Task만 허용된 완료 상태로 전환하고 실제 상태를 재조회한다. 이미 완료라면 전환 없이 상태를 확인한다. PR과 Jira 완료가 확인되면 같은 Task의 임시 `TASK.md` 내용만 비워 재사용하고, 완료를 보고한 뒤 종료한다. 다음 Task는 자동 착수하지 않는다.
+- 해당 Jira Task만 허용된 완료 상태로 전환하고 실제 상태를 재조회한다. 이미 완료라면 전환 없이 상태를 확인한다. PR과 Jira 완료가 확인되면 같은 Task의 임시 `TASK.md` 내용만 비워 재사용한다.
+- 이어서 작업 브랜치를 정리한다. 기준 브랜치로 복귀해 원격 최신 변경을 안전한 fast-forward로만 반영한다. 로컬·원격 작업 브랜치의 head가 머지한 PR의 head와 같고 보호 대상·미반영 변경·다른 worktree 사용이 없을 때만 삭제한다. squash·rebase는 기준 브랜치에 반영된 변경으로 확인하고, 원격 삭제는 확인한 head를 조건으로 한다. 권한·충돌·안전 문제로 처리하지 못한 항목은 stash나 강제 삭제 없이 그대로 두고 이유를 보고한다.
+- 완료와 정리 결과를 보고한 뒤 종료한다. 다음 Task는 자동 착수하지 않는다.
