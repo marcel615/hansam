@@ -513,6 +513,10 @@ test('dispatch-and-release hands off and releases once, keeping the existing han
   assert.equal(claims.filter((claim) => claim.result).length, 1);
   const worker = claims.find((claim) => claim.result).result;
   rejected(worktree, ['dispatch-and-release', worker.lock.token], /cannot dispatch/, request);
+  // A late PR tool call by the old manager cannot record a pending operation under the worker's lock.
+  const workerState = readFileSync(join(primary, '.hansam-cycle', 'project-cycle.json'));
+  rejected(worktree, ['save', lock.token], /another owner/, { pendingOperation: { type: 'pr-flow' } });
+  assert.deepEqual(readFileSync(join(primary, '.hansam-cycle', 'project-cycle.json')), workerState);
   ok(worktree, ['save', worker.lock.token], { completed: 1, stage: 'round-boundary' });
   ok(worktree, ['release', worker.lock.token]);
 
@@ -524,7 +528,7 @@ test('dispatch-and-release hands off and releases once, keeping the existing han
 });
 
 test('dispatch-and-release leaves the state and lock unchanged for an invalid token or request', (t) => {
-  const { primary, directory, stateDir, statePath, lockPath } = fixture(t);
+  const { primary, stateDir, statePath, lockPath } = fixture(t);
   const { lock } = ok(primary, ['start', 'manager'], cycle('invalid-input'));
   const before = snapshot({ stateDir, statePath, lockPath });
   const unchanged = (args, message, input) => {
@@ -546,7 +550,6 @@ test('dispatch-and-release leaves the state and lock unchanged for an invalid to
   const finished = snapshot(stale);
   rejected(stale.primary, ['dispatch-and-release', staleOwner.token], /unfinished cycle/, request);
   assert.deepEqual(snapshot(stale), finished);
-  assert.equal(directory.length > 0, true);
 });
 
 test('a failed handoff save keeps the previous state and the lock', (t) => {
@@ -590,7 +593,7 @@ test('a failed release after the handoff is saved preserves both and prints no r
 });
 
 test('the handoff command is refused while a PR operation is active, interrupted or unresolved', (t) => {
-  const { primary, directory, stateDir, statePath, lockPath } = fixture(t);
+  const { primary, stateDir, statePath, lockPath } = fixture(t);
   const { lock } = ok(primary, ['start', 'manager'], cycle('pr-boundary'));
   const marker = join(stateDir, 'pr-flow.active');
 
@@ -615,7 +618,6 @@ test('the handoff command is refused while a PR operation is active, interrupted
   ok(primary, ['dispatch-and-release', lock.token], request);
   assert.equal(existsSync(marker), false);
   assert.equal(existsSync(lockPath), false);
-  assert.equal(directory.length > 0, true);
 });
 
 test('the PR marker is held while the handoff is stored and the lock is released', (t) => {
