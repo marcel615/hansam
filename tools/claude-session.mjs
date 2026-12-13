@@ -1,4 +1,5 @@
 import { CliFailure, runJsonLines } from './cli-process.mjs';
+import { claudeUsage } from './cli-usage.mjs';
 
 export const claudeStreamArgs = [
   '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
@@ -17,7 +18,7 @@ const request = (subtype) => ({ type: 'control_request', request_id: subtype, re
 const normalizeMode = (mode) => mode === 'manual' ? 'default' : mode;
 
 export async function runClaudeSession(executable, args, {
-  cwd, env, sessionId, permissionMode, model, prompt, isolated = false, onStart,
+  cwd, env, sessionId, permissionMode, model, prompt, isolated = false, onStart, includeUsage = false,
 }, run = runJsonLines) {
   let awaiting = 'initialize';
   let resolvedModel = model;
@@ -99,6 +100,7 @@ export async function runClaudeSession(executable, args, {
   return {
     model: assistantModel ?? initialized.model ?? null,
     summary: result.result,
+    ...(includeUsage ? { usage: claudeUsage(result) } : {}),
     permissionDenials: Array.isArray(result.permission_denials) ? result.permission_denials.length : null,
     // Tool names only: the denied commands and their arguments stay in the session transcript.
     deniedTools: Array.isArray(result.permission_denials)

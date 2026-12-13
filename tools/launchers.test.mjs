@@ -101,10 +101,10 @@ function runFixture(behavior) {
       'if(["managed","mcp","wrong-mode"].includes(scenario)) process.exit(4);',
       'const session_id=scenario==="wrong-id"?"other":id;',
       'emit({type:"system",subtype:"init",session_id,model:"claude-test",permissionMode:"dontAsk",mcp_servers:[],tools:scenario==="write-tool"?["Read","Write"]:["Read","Grep","Glob"]});',
-      'emit({type:"result",subtype:"success",session_id,is_error:false,result:"이전 결과",permission_denials:[]});',
+      'emit({type:"result",subtype:"success",session_id,is_error:false,result:"이전 결과",permission_denials:[],usage:{input_tokens:100}});',
       'setTimeout(()=>{',
       'if(scenario==="exit-error") process.exit(5);',
-      'emit({type:"result",subtype:scenario==="result-error"?"error_during_execution":"success",session_id,is_error:scenario==="result-error",result:"최종 결과",permission_denials:[{tool_name:"Bash",tool_input:{command:"secret"}},{tool_name:"Bash"},{}]});',
+      'emit({type:"result",subtype:scenario==="result-error"?"error_during_execution":"success",session_id,is_error:scenario==="result-error",result:"최종 결과",usage:{input_tokens:20},modelUsage:{sonnet:{inputTokens:30}},permission_denials:[{tool_name:"Bash",tool_input:{command:"secret"}},{tool_name:"Bash"},{}]});',
       '},30);',
       '}});',
     ].join('\n');
@@ -124,6 +124,9 @@ test('Claude round preserves init identity, model alias and the last result afte
   }, runFixture('normal'));
   assert.deepEqual(starts, [testSession]);
   assert.deepEqual(result, { model: 'claude-test', summary: '최종 결과', permissionDenials: 3, deniedTools: ['Bash'] });
+  const measured = await runClaudeSession('unused', [], { ...claudeOptions, includeUsage: true }, runFixture('normal'));
+  assert.equal(measured.usage.mainLoopTurn.uncachedInputTokens, 20);
+  assert.equal(measured.usage.cumulativeByModel[0].uncachedInputTokens, 30);
   for (const [scenario, reason] of [
     ['wrong-mode', /permission mode/], ['wrong-id', /session ID/],
     ['exit-error', /exited unsuccessfully/], ['result-error', /successful final result/],
@@ -347,7 +350,8 @@ test('Codex round launcher validates the dispatch and runs codex exec in the exe
         calls.push({ executable, args, options });
         const io = { ready() {} };
         if (events.includes('thread')) options.onEvent({ type: 'thread.started', thread_id: 'codex-thread-1' }, io);
-        if (events.includes('completed')) options.onEvent({ type: 'turn.completed' }, io);
+        if (events.includes('completed')) options.onEvent({ type: 'turn.completed',
+          usage: { input_tokens: 25, cached_input_tokens: 20, output_tokens: 2 } }, io);
         if (events.includes('failed')) options.onEvent({ type: 'turn.failed' }, io);
         if (exitError) throw new CliFailure('process', 'The CLI exited unsuccessfully (7).');
       },
@@ -366,6 +370,10 @@ test('Codex round launcher validates the dispatch and runs codex exec in the exe
   assert.deepEqual(args, ['exec', '--json', '-C', realpathSync.native(worktree), '-']);
   assert.equal(options.cwd, realpathSync.native(worktree));
   assert.equal(options.input, '한글 프롬프트');
+  const measured = await start(dispatch, ['--usage']);
+  assert.equal(measured.printed.at(-1).usage.inputTokensIncludingCache, 25);
+  assert.equal(measured.printed.at(-1).usage.cachedInputTokens, 20);
+  assert.equal(measured.printed.at(-1).usage.uncachedInputTokens, null);
 
   const added = join(directory, 'approved project');
   const withOptions = await start(dispatch, ['--mxc', '--auto-review', '--add-project', added, '--raw-events']);
