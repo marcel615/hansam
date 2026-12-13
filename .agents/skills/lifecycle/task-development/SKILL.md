@@ -18,7 +18,7 @@ disable-model-invocation: true
 ## 구현
 
 - 코드 작성·수정, 리팩터링, 새 실행 경로 구축에 착수하기 전에 [Implementation](../../engineering/implementation/SKILL.md)을 직접 읽고 적용한다.
-- 공식 계약 변경은 확인한 원본과 SHA, 기존 소비자·데이터의 호환성, 변경 승인 및 검증을 같은 Task에서 관리한다. 구현을 수반하면 같은 PR에서 업데이트한다. 공식 원본 자체의 변경이 수용 조건이면 변경과 영향 확인을 해당 PR에 담는다.
+- 공식 계약 변경은 확인한 원본과 SHA, 기존 소비자·데이터의 호환성, 변경 승인 및 검증을 같은 Task에서 관리한다. 구현을 수반하면 같은 PR에서 업데이트한다. 공식 원본 자체의 변경이 수용 조건이면 변경과 영향 확인을 해당 PR에 담는다. 공식 명세 파일을 생성·이동·삭제하면 [작업 기준](../../../../docs/project-connection.md#작업-기준)의 `hansam.yaml` 경로를 함께 맞춘다.
 - 오류·회귀·간헐적 문제의 원인 조사에 착수하기 전에 [Debugging](../../engineering/debugging/SKILL.md)을 직접 읽고 적용한다.
 
 ## 검증·리뷰·PR

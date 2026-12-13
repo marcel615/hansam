@@ -12,6 +12,7 @@ const usage = `Usage: node cycle-state.mjs <project-worktree> status
        node cycle-state.mjs <project-worktree> start <session-id> < initial-state.json
        node cycle-state.mjs <project-worktree> resume <session-id> <run-id>
        node cycle-state.mjs <project-worktree> dispatch <owner-token> < request-evidence.json
+       node cycle-state.mjs <project-worktree> dispatch-and-release <owner-token> < request-evidence.json
        node cycle-state.mjs <project-worktree> claim <session-id> <run-id> <dispatch-id>
        node cycle-state.mjs <project-worktree> recover <session-id> <observed-lock-fingerprint>
        node cycle-state.mjs <project-worktree> save <owner-token> < state-patch.json
@@ -342,6 +343,47 @@ function dispatch(paths, token, request) {
   };
 }
 
+// tools/cycle/pr-flow.mjs serializes external PR writes with this marker. Holding it here keeps a PR
+// operation from starting between the checks and the release, and refuses while one is active or interrupted.
+const prFlowMarker = 'pr-flow.active';
+
+function dispatchAndRelease(paths, token, request) {
+  assertOwner(paths, token);
+  const marker = join(paths.directory, prFlowMarker);
+  let file;
+  try {
+    file = openSync(marker, 'wx');
+  } catch (error) {
+    if (error.code === 'EEXIST') {
+      fail('A PR operation is active or needs recovery; no handoff was issued and the lock is unchanged');
+    }
+    throw error;
+  }
+  try {
+    try {
+      writeFileSync(file, `${process.pid}\n`);
+    } finally {
+      closeSync(file);
+    }
+    if (readState(paths)?.pendingOperation != null) {
+      fail('A pending operation must be reconciled before handing off; no handoff was issued and the lock is unchanged');
+    }
+    const handoff = dispatch(paths, token, request);
+    try {
+      release(paths, token);
+    } catch (error) {
+      fail(`Handoff saved but the lock release failed (${error.code ?? 'rejected'}); inspect status and follow the recovery procedure. Do not start a worker`);
+    }
+    return handoff;
+  } finally {
+    try {
+      unlinkSync(marker);
+    } catch {
+      // The marker only blocks PR operations; the PR tool reports a leftover for recovery.
+    }
+  }
+}
+
 function claim(paths, sessionId, runId, dispatchId) {
   const { lock, state } = resume(paths, sessionId, runId);
   try {
@@ -432,7 +474,7 @@ function status(paths) {
 }
 
 function main([worktree, command, ...args]) {
-  const arities = { status: 0, start: 1, resume: 2, dispatch: 1, claim: 3, recover: 2, save: 1, release: 1 };
+  const arities = { status: 0, start: 1, resume: 2, dispatch: 1, 'dispatch-and-release': 1, claim: 3, recover: 2, save: 1, release: 1 };
   if (!worktree || !Object.hasOwn(arities, command) || args.length !== arities[command] || !args.every(isText)) {
     fail(usage);
   }
@@ -444,6 +486,8 @@ function main([worktree, command, ...args]) {
     case 'start': return start(paths, args[0], jsonObject(readFileSync(0, 'utf8'), 'stdin'));
     case 'resume': return resume(paths, ...args);
     case 'dispatch': return dispatch(paths, args[0], jsonObject(readFileSync(0, 'utf8'), 'stdin'));
+    case 'dispatch-and-release':
+      return dispatchAndRelease(paths, args[0], jsonObject(readFileSync(0, 'utf8'), 'stdin'));
     case 'claim': return claim(paths, ...args);
     case 'recover': return recover(paths, ...args);
     case 'save': return save(paths, args[0], jsonObject(readFileSync(0, 'utf8'), 'stdin'));
