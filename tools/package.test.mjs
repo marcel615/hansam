@@ -56,6 +56,31 @@ test('every Skill is explicit-only on both hosts and the entry Skill exists', ()
   assert.ok(skills.some((path) => path.endsWith(join('lightweight-cycle', 'SKILL.md'))));
 });
 
+test('artifact production standards are reachable from every entry path and ship self-contained', () => {
+  const areas = ['image', 'animation', 'video', 'audio', '3d'];
+  const production = read('docs/artifacts/production.md');
+  for (const area of areas) {
+    assert.ok(existsSync(join(root, 'docs', 'artifacts', `${area}.md`)), `${area}.md must ship`);
+    assert.ok(production.includes(`](${area}.md)`), `production.md must route to ${area}.md`);
+  }
+  const entries = [
+    '.agents/skills/hansam/SKILL.md',
+    '.agents/skills/lightweight-cycle/SKILL.md',
+    '.agents/skills/engineering/design/SKILL.md',
+    '.agents/skills/engineering/implementation/SKILL.md',
+    '.agents/skills/engineering/code-review/SKILL.md',
+    '.agents/skills/engineering/verification/SKILL.md',
+    'docs/conventions/react.md',
+    'docs/conventions/unity.md',
+  ];
+  for (const path of entries) assert.match(read(path), /docs\/artifacts\/production\.md|\.\.\/artifacts\/production\.md/, `${path} must point to the artifact production standards`);
+  for (const file of ['production', ...areas]) {
+    const text = read(`docs/artifacts/${file}.md`);
+    assert.doesNotMatch(text, /notion\.(so|com)/, `${file}.md must not require private Notion access`);
+    assert.doesNotMatch(text, /SKILL\.md/, `${file}.md must not link Skills the lightweight cycle does not follow`);
+  }
+});
+
 const slug = (heading) => heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-');
 
 test('relative Markdown links and anchors in the distributed documents resolve', () => {
