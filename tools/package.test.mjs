@@ -79,6 +79,7 @@ test('artifact production standards are reachable from every entry path and ship
   assert.match(production, /코드 변경만 하는 작업에는 읽지 않는다/);
   assert.match(production, /프로젝트의 정상적인 의존성 관리 방식/, 'project dependencies stay distinct from shared tool installation');
   assert.match(production, /둘 다 필수라는 뜻은 아니다/, 'confirmation by approval or merge is not a double requirement');
+  assert.match(production, /개발 사이클\(`development-cycle`.*경량 개발 사이클\(`lightweight-cycle`/, 'cycle names are defined at first use');
   const lightweight = read('.agents/skills/lightweight-cycle/SKILL.md');
   assert.match(lightweight, /사용자와 함께 제작·개발한다/, 'lightweight cycle keeps the collaboration standard');
   assert.match(lightweight, /초안·확정 상태/, 'lightweight TASK.md keeps the artifact record items');
