@@ -56,6 +56,45 @@ test('every Skill is explicit-only on both hosts and the entry Skill exists', ()
   assert.ok(skills.some((path) => path.endsWith(join('lightweight-cycle', 'SKILL.md'))));
 });
 
+test('artifact production standards are reachable from every entry path and ship self-contained', () => {
+  const areas = ['image', 'animation', 'video', 'audio', '3d'];
+  const production = read('docs/artifacts/production.md');
+  for (const area of areas) {
+    assert.ok(existsSync(join(root, 'docs', 'artifacts', `${area}.md`)), `${area}.md must ship`);
+    assert.ok(production.includes(`](${area}.md)`), `production.md must route to ${area}.md`);
+  }
+  const entries = [
+    '.agents/skills/hansam/SKILL.md',
+    '.agents/skills/lightweight-cycle/SKILL.md',
+    '.agents/skills/engineering/design/SKILL.md',
+    '.agents/skills/engineering/implementation/SKILL.md',
+    '.agents/skills/engineering/code-review/SKILL.md',
+    '.agents/skills/engineering/verification/SKILL.md',
+    'docs/conventions/react.md',
+    'docs/conventions/unity.md',
+  ];
+  for (const path of entries) assert.match(read(path), /docs\/artifacts\/production\.md|\.\.\/artifacts\/production\.md/, `${path} must point to the artifact production standards`);
+  for (const path of entries.slice(0, 6)) assert.match(read(path), /코드 밖 산출물/, `${path} must name the non-code artifact trigger`);
+  for (const path of entries.slice(0, 2)) assert.match(read(path), /코드 변경만 하는 작업에는 읽지 않는다/, `${path} must keep plain code work from loading artifact docs`);
+  assert.match(production, /코드 변경만 하는 작업에는 읽지 않는다/);
+  assert.match(production, /프로젝트의 정상적인 의존성 관리 방식/, 'project dependencies stay distinct from shared tool installation');
+  assert.match(production, /둘 다 필수라는 뜻은 아니다/, 'confirmation by approval or merge is not a double requirement');
+  assert.match(production, /대표적인 활용 예시이며 필수 절차가 아니다/, 'area flows are examples, not mandatory procedures');
+  assert.match(production, /개발 사이클\(`development-cycle`.*경량 개발 사이클\(`lightweight-cycle`/, 'cycle names are defined at first use');
+  const lightweight = read('.agents/skills/lightweight-cycle/SKILL.md');
+  assert.match(lightweight, /사용자와 함께 제작·개발한다/, 'lightweight cycle keeps the collaboration standard');
+  assert.match(lightweight, /초안·확정 상태/, 'lightweight TASK.md keeps the artifact record items');
+  for (const excluded of ['ElevenLabs', 'Suno', 'Hunyuan3D 2.0·2.1', 'DaVinci Resolve Studio', 'Meshy API']) {
+    assert.ok(production.includes(excluded), `production.md must keep the agreed exclusion: ${excluded}`);
+  }
+  for (const file of ['production', ...areas]) {
+    const text = read(`docs/artifacts/${file}.md`);
+    assert.doesNotMatch(text, /notion\.(so|com)/, `${file}.md must not require private Notion access`);
+    assert.doesNotMatch(text, /SKILL\.md/, `${file}.md must not link Hansam Skills (the lightweight cycle does not follow them)`);
+    if (file !== 'production') assert.ok(text.includes('](production.md)'), `${file}.md must link back to production.md`);
+  }
+});
+
 const slug = (heading) => heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-');
 
 test('relative Markdown links and anchors in the distributed documents resolve', () => {

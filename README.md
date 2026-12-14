@@ -1,6 +1,6 @@
 # Hansam
 
-Hansam은 Codex와 Claude Code에서 요구사항 분석, 설계, 구현, 검증과 개발 운영을 수행하는 개인 AI 소프트웨어 엔지니어입니다. 플러그인으로 한 번 설치하고, 실제 프로젝트에서 평소처럼 `claude` 또는 `codex`를 실행한 뒤 Hansam을 명시해 요청합니다. 프로젝트마다 설치하거나 별도 실행 명령을 쓰지 않으며, Hansam을 명시하지 않은 일반 요청에는 개입하지 않습니다. Jira·Confluence 연결은 선택 사항입니다. [공통 규칙](.agents/skills/hansam/SKILL.md) · [프로젝트 연결](docs/project-connection.md) · [사용자 설정](docs/user-config.md) · [배포와 릴리스](docs/release.md)
+Hansam은 Codex와 Claude Code에서 요구사항 분석, 설계, 구현, 검증과 개발 운영을 수행하는 개인 AI 소프트웨어 엔지니어입니다. 플러그인으로 한 번 설치하고, 실제 프로젝트에서 평소처럼 `claude` 또는 `codex`를 실행한 뒤 Hansam을 명시해 요청합니다. 프로젝트마다 설치하거나 별도 실행 명령을 쓰지 않으며, Hansam을 명시하지 않은 일반 요청에는 개입하지 않습니다. Jira·Confluence 연결은 선택 사항입니다. [공통 규칙](.agents/skills/hansam/SKILL.md) · [프로젝트 연결](docs/project-connection.md) · [사용자 설정](docs/user-config.md) · [배포와 릴리스](docs/release.md) · [산출물 제작 기준](docs/artifacts/production.md)
 
 | Skill | 사용하는 경우 |
 | --- | --- |
