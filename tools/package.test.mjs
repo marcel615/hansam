@@ -74,7 +74,7 @@ test('artifact production standards are reachable from every entry path and ship
     'docs/conventions/unity.md',
   ];
   for (const path of entries) assert.match(read(path), /docs\/artifacts\/production\.md|\.\.\/artifacts\/production\.md/, `${path} must point to the artifact production standards`);
-  for (const path of entries.slice(0, 5)) assert.match(read(path), /코드 밖 산출물/, `${path} must name the non-code artifact trigger`);
+  for (const path of entries.slice(0, 6)) assert.match(read(path), /코드 밖 산출물/, `${path} must name the non-code artifact trigger`);
   for (const path of entries.slice(0, 2)) assert.match(read(path), /코드 변경만 하는 작업에는 읽지 않는다/, `${path} must keep plain code work from loading artifact docs`);
   assert.match(production, /코드 변경만 하는 작업에는 읽지 않는다/);
   const lightweight = read('.agents/skills/lightweight-cycle/SKILL.md');
