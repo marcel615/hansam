@@ -79,7 +79,7 @@
 
 ### UI 디자인 도구와 모션
 
-- 프로젝트의 디자인 시스템·토큰·확정 화면을 우선한다. 시안이 필요하고 Figma·Google Stitch MCP가 연결되어 있으면 호출해 디자인 정보를 읽거나 시안을 생성·수정하고 실제 UI 구현에 활용한다. Stitch의 생성 사용량과 Main의 지시·구현 사용량은 별도로 소모된다. 연결이 없으면 시안 없이 진행할지 필요할 때만 사용자에게 확인하고, 구현은 Playwright·Chrome DevTools로 화면을 검증한다. [공통 검증 도구](../verification-tools.md)
+- 프로젝트의 디자인 시스템·토큰·확정 화면을 우선한다. 시안이 필요하면 연결된 Google Stitch MCP 등을 활용한다. Figma는 후순위 선택지로, 사용자가 제공한 디자인이나 공식 MCP로 무료 조회할 수 있는 디자인 정보를 구현에 활용한다. Stitch의 생성 사용량과 Main의 지시·구현 사용량은 별도로 소모된다. 활용할 시안 도구가 없으면 시안 없이 진행할지 필요할 때만 사용자에게 확인하고, 구현은 Playwright·Chrome DevTools로 화면을 검증한다. [공통 검증 도구](../verification-tools.md)
 - 단순한 전환·효과는 CSS를 쓰고, 복잡한 모션은 프로젝트가 이미 쓰는 Motion·GSAP 등을 우선한다. 새 라이브러리는 필요하고 프로젝트 관례에 맞을 때만 도입한다. 감소된 모션 설정(`prefers-reduced-motion`)과 성능을 확인한다. Lottie·Rive·스프라이트와 이미지·영상·오디오 에셋은 [산출물 제작 기준](../artifacts/production.md)의 해당 영역 문서를 따른다.
 
 ### 테스트 코드
