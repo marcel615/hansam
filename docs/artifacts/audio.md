@@ -6,12 +6,13 @@
 
 | 용도 | 도구와 조건 |
 | --- | --- |
-| 반복 음성·캐릭터 대사 | [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)(주력). 한국어·영어·일본어 등 다국어 생성과 캐릭터 목소리 디자인·참조 음성 재현을 지원한다. Apache 2.0 공개 모델 중 하드웨어에 맞는 크기(공식 문서의 0.6B·1.7B 등)를 고르고 공식 Python API로 로컬 실행한다. 목소리 디자인·복제는 해당 모델 변형을 쓴다. 권한 있는 참조 음성과 재사용 가능한 음성 설정을 프로젝트에서 관리하고, 동일 모델 버전·참조 음성·생성 설정을 가급적 유지한다. 공식 CLI는 로컬 웹 데모용이며 별도 MCP·Skill은 두지 않는다. |
-| 일회성 음성·나레이션 | [Gemini TTS](https://ai.google.dev/gemini-api/docs/speech-generation)(보조). 무료 범위에서 다국어·감정 표현·다중 화자 대화를 만든다. 공식 API·SDK도 무료 한도 안에서 선택적으로 쓰며 모델·계정별 한도와 갱신 조건을 확인하고 별도 과금은 하지 않는다. 일일 한도와 클라우드 모델·목소리·정책 변경 가능성 때문에 일회성 나레이션·소개 영상·품질 비교에 쓴다. |
+| 캐릭터 음성·나레이션 | [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)(주력). 한국어·영어·일본어 등 다국어 생성과 캐릭터 목소리 디자인·참조 음성 재현을 지원한다. Apache 2.0 공개 모델 중 하드웨어에 맞는 크기(공식 문서의 0.6B·1.7B 등)를 고르고 공식 Python API로 로컬 실행한다. 목소리 디자인·복제는 해당 모델 변형을 쓴다. 권한 있는 참조 음성과 재사용 가능한 음성 설정을 프로젝트에서 관리하고, 동일 모델 버전·참조 음성·생성 설정을 가급적 유지한다. 공식 CLI는 로컬 웹 데모용이며 별도 MCP·Skill은 두지 않는다. |
 | 음악·BGM | [ACE Music V1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash)(로컬 주력 후보). 공개 가중치와 저사양 VRAM 지원 설정(요구량은 공식 문서로 확인)을 제공하며 공식 CLI·HTTP API·Agent Skill·Claude Code 플러그인 또는 ComfyUI로 쓴다. 웹 서비스와 로컬 Flash의 품질이 같다고 전제하지 않는다. 코드는 Apache 2.0이고 모델 가중치는 별도 Community License(상업적 이용 조건·연매출 기준)이므로 구분해 적용한다. |
-| 효과음 | [Stable Audio 3](https://huggingface.co/stabilityai/stable-audio-3-small-sfx)(로컬). 경량 Small-SFX를 우선하고 품질이 부족하면 Medium 등 적합한 모델을 고른다. 모델별 Stability AI Community License의 상업적 이용 조건(연매출 기준)을 지키며 ComfyUI의 [공식 지원 워크플로우](https://blog.comfy.org/p/stable-audio-3-day-0-support)와 기존 연동을 재사용한다. 별도 효과음 연동 체계는 두지 않는다. |
+| 환경음·효과음 | [Stable Audio 3](https://huggingface.co/stabilityai/stable-audio-3-small-sfx)(로컬). 경량 Small-SFX를 우선하고 품질이 부족하면 Medium 등 적합한 모델을 고른다. 모델별 Stability AI Community License의 상업적 이용 조건(연매출 기준)을 지키며 ComfyUI의 [공식 지원 워크플로우](https://blog.comfy.org/p/stable-audio-3-day-0-support)와 기존 연동을 재사용한다. 별도 효과음 연동 체계는 두지 않는다. |
 | 변환·합성·후처리 | FFmpeg·ffprobe로 자동 처리하고 검사한다([영상](video.md#도구-선택)). |
 | 세밀한 편집·녹음 | [Audacity](https://www.audacityteam.org/)(선택). 파형 기반 편집·직접 녹음·청취에 쓰며 필요할 때만 [매크로·스크립팅](https://manual.audacityteam.org/man/scripting.html)을 쓴다. 실험적인 mod-script-pipe의 보안·안정성 제약을 고려하고 상시 실행이나 필수 설치를 전제로 하지 않는다. |
+
+Gemini TTS 도입은 감정 표현·나레이션 품질의 실사용 한계가 확인될 때 재검토한다.
 
 ElevenLabs와 Suno는 사용자 체험에서 품질이 높게 평가됐으나 무료 플랜의 상업적 이용 제약(Suno는 유료 전환 시 기존 산출물의 권리 적용 제약 포함, 사용 시점에 약관 재확인)과 사용량 제한 때문에 체험·품질 비교용에 한정한다. 정식 프로젝트 에셋과 Hansam 연동에서 제외하고 유료 구독은 보류한다. 모델 다운로드·GPU·VRAM이 필요한 로컬 도구는 호출 전에 가용성을 확인한다.
 

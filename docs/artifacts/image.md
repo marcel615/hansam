@@ -4,14 +4,16 @@
 
 ## 도구 선택
 
-코드·벡터(SVG)·이미지 라이브러리 스크립트로 충분한 아이콘·도형·규격 변환·정렬·팔레트·투명 처리는 생성형 AI를 호출하지 않고 코드나 편집 도구로 한다. 창의적 이미지는 아래에서 고른다. 기존 구독·무료 사용량과 로컬 실행을 우선하며 별도 유료 생성 플랫폼은 쓰지 않는다.
+코드·벡터(SVG)·이미지 라이브러리 스크립트로 충분한 아이콘·도형·규격 변환·정렬·팔레트·투명 처리는 생성형 AI를 호출하지 않고 코드나 편집 도구로 한다. 창의적 이미지 생성은 로컬 ComfyUI를 우선하며 별도 유료 생성 플랫폼은 쓰지 않는다. UI 시안에서 Figma의 선택형 활용은 [React 관례](../conventions/react.md#ui-디자인-도구와-모션)를 따른다.
 
 | 도구 | 호출 경로와 조건 |
 | --- | --- |
-| Codex ImageGen | Codex에서 ImageGen을 쓸 수 있는 환경의 프로젝트용 이미지 생성·편집. Claude Code에서는 Codex CLI가 설치·인증되어 있고 호출이 승인될 때만 위임한다. |
-| Antigravity(Nano Banana) | 내장 이미지 생성을 쓸 수 있는 환경에서 [Antigravity CLI](https://antigravity.google/docs/cli/headless/)로 위임해 프로젝트용 이미지를 제작한다. |
 | ComfyUI | 공개 모델을 로컬 GPU에서 실행하는 생성·편집 환경. 별도 생성 API 비용 없이 반복 제작할 수 있다. [Comfy CLI](https://github.com/Comfy-Org/comfy-cli)·[Comfy MCP](https://github.com/Comfy-Org/comfy-mcp)·[Comfy Local(Claude Code)](https://github.com/Comfy-Org/comfy-skills)과 직접 구성한 로컬 워크플로우를 재사용한다. 모델별 라이선스와 하드웨어 요구량으로 모델을 고른다. |
+| Codex ImageGen | 프로젝트용 이미지 생성·편집에 쓰는 선택형 도구. Claude Code에서는 설치·인증된 Codex CLI로 위임할 수 있다. |
+| Antigravity(Nano Banana) | 내장 이미지 생성을 쓸 수 있는 환경에서 [Antigravity CLI](https://antigravity.google/docs/cli/headless/)로 위임하는 선택형 도구. |
 | ChatGPT Images·Gemini(Nano Banana) | 사용자가 직접 생성·수정하고 결과를 프로젝트에 전달한다. Gemini는 무료 사용량을 제공한다. |
+
+Codex ImageGen과 Antigravity는 계정 사용량을 소모한다. 사용자가 직접 요청했거나, 로컬 제작으로 요구 품질을 충족하기 어려워 사용을 제안하고 사용자가 명시적으로 승인한 경우에만 호출한다. 일반 착수·사이클 승인과 별도로 적용하며, CLI 위임·자동 대체·반복 생성에도 같은 승인 범위를 지킨다.
 
 오래 걸리는 생성은 도구가 비동기 실행을 지원하면 독립 작업과 병행하고 결과를 확인한 뒤 적용한다. 호출 전에 도구가 참조 이미지를 입력으로 받는지 확인하고, 받지 못하면 참조 없이 만든 결과를 기준과 일치한다고 판정하지 않는다.
 
