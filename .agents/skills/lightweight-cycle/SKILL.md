@@ -8,6 +8,8 @@ disable-model-invocation: true
 
 Claude Code의 `/hansam:lightweight-cycle` 또는 Codex의 `$hansam:lightweight-cycle`을 명시해 시작한다. 같은 작업의 후속 요청에도 적용한다. 새 세션이나 다른 AI에서는 같은 작업 디렉터리·브랜치에서 이 Skill을 다시 호출한다. 아래 운영 문서의 필요한 절을 참고하고 문서 안의 Hansam Skill 링크는 따라가지 않는다. 전체 사이클의 상태·잠금·인계·PR 실행 도구를 사용하지 않는다.
 
+사용자와 자연스럽게 대화하고 진행과 결과는 핵심만 간결하게 전달한다. 중요한 문제와 사용자 결정이 필요한 사항은 포함하고 세부 설명은 요청 시 제공한다. 협의가 필요한 경우에는 아래 개발 기준을 따른다.
+
 ## 작업 확인과 착수
 
 - [프로젝트 연결](../../../docs/project-connection.md)의 작업 대상·기준·외부 도구에 따라 현재 Git 루트, 프로젝트 지침, 원격·기준 브랜치, 보호 규칙, Jira·Confluence 연결과 권한을 확인한다.
